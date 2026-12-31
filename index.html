@@ -2,17 +2,19 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0d1f" />
     <title>Nod Runner</title>
-    <link rel="stylesheet" href="/src/headtest.css" />
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b0d1f; overflow: hidden; overscroll-behavior: none; }
+      #game { position: fixed; inset: 0; }
+      #game canvas { display: block; }
+      noscript { color: #fff; font: 18px system-ui; display: block; padding: 20px; }
+    </style>
   </head>
   <body>
-    <header><h1>Nod Runner <span>work in progress</span></h1></header>
-    <main style="display:block;max-width:600px">
-      <section>
-        <p>The game is not built yet. For now you can try the head controls.</p>
-        <p><a href="/headtest.html" style="color:var(--accent);font-weight:700;font-size:20px">Open the head controls test →</a></p>
-      </section>
-    </main>
+    <div id="game"></div>
+    <noscript>Nod Runner needs JavaScript turned on.</noscript>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

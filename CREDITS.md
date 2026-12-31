@@ -7,6 +7,7 @@ Every third-party library, model and asset used by Nod Runner, with its licence.
 | Item | Used for | Source | Licence |
 | --- | --- | --- | --- |
 | MediaPipe Tasks Vision (`@mediapipe/tasks-vision`) | Face tracking in the browser | https://github.com/google-ai-edge/mediapipe | Apache-2.0 |
+| Phaser (`phaser` 4.3) | Game engine | https://github.com/phaserjs/phaser | MIT |
 | Face Landmarker model (`face_landmarker.task`) | Face tracking model | https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker (model card: https://huggingface.co/litert-community/MediaPipe-FaceLandmarker) | Apache-2.0 |
 
 ## Development tools only (not shipped)

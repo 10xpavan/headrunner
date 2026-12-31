@@ -1,5 +1,5 @@
 // Headless browser checks for the head controls test page.
-// Needs the dev server running (bun run dev). Usage: bun scripts/e2e.ts
+// Needs the dev server running (bun run dev). Usage: bun scripts/e2e-headtest.ts
 import { chromium, type Browser } from "playwright";
 import { existsSync, mkdirSync } from "node:fs";
 
@@ -103,19 +103,6 @@ async function cameraBlocked() {
   await browser.close();
 }
 
-async function homePage() {
-  const browser = await launch(false);
-  const page = await browser.newPage();
-  const errs: string[] = [];
-  page.on("pageerror", (e) => errs.push(String(e)));
-  await page.goto(BASE);
-  await page.click("text=Open the head controls test");
-  await page.waitForURL(/headtest/);
-  check(errs.length === 0, "home page links to the test page");
-  await browser.close();
-}
-
-await homePage();
 await errorPanel();
 await cameraBlocked();
 await headMoves("tilt", ["left", "right", "jump", "slide"]);

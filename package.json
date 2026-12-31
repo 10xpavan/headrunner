@@ -9,10 +9,11 @@
     "build": "bun run copy-wasm && bunx --bun tsc --noEmit -p . && bunx --bun vite build",
     "typecheck": "bunx --bun tsc --noEmit -p .",
     "test": "bun test tests/unit",
-    "e2e": "bun scripts/e2e.ts"
+    "e2e": "bun scripts/e2e-game.ts && bun scripts/e2e-headtest.ts"
   },
   "dependencies": {
-    "@mediapipe/tasks-vision": "^1.5.0"
+    "@mediapipe/tasks-vision": "^1.5.0",
+    "phaser": "^4.3.0"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",

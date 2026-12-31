@@ -6,14 +6,14 @@
 
 Decisions: left/right = tilting the head (lean stays as an option). Sensitivity 1.0 for both.
 
-**Now: stage 2, step 1. Choosing an art style. Waiting for Pavan to download Kenney packs into `asset-inbox/`** (the Kenney and OpenGameArt sites block automated downloads; itch.io pages can be read).
+**Stage 2: game with keyboard and touch. Built and tested, waiting for Pavan's feedback.**
 
-- Page: http://127.0.0.1:5173/headtest.html (start the server with `bun run dev`).
-- Detects left/right (by tilting the head or by leaning, switchable), jump (quick move up) and slide (quick move down).
-- Shows counts, live meters, frame rate, detection time, and whether the graphics card or the processor is used.
-- Sensitivity slider and the left/right mode are saved in the browser.
-- Error panel with "Copy error report", plus a "Copy test report" button that sends the settings and numbers.
-- Tests: 15 unit tests (gesture logic) and headless browser checks with a fake webcam video (tilt, lean, jump and slide all detected in order with no extras; error panel; blocked camera message).
+- Game: http://127.0.0.1:5173/ . Head test is still at /headtest.html.
+- Placeholder shapes for now. Real art waits for the style choice (Kenney packs in asset-inbox/, not downloaded yet) and comes in stage 4.
+- Code: `src/game/world.ts` (rules, no drawing), `tutorial.ts`, `layout.ts` (screen layout; webcam corner reserved top right), `input.ts` (keys and swipes), `scene.ts` (Phaser drawing and screens), `src/main.ts`.
+- Phaser 4.3 (MIT). Build is 1.5 MB (420 KB gzipped), mostly Phaser.
+- Tests: 45 unit tests (including a robot surviving 5 minutes on 20 random tracks, and the webcam corner never overlapping play at 14 screen sizes). Browser tests: the robot finishes the tutorial with real key presses, plays 25 s, crashes, restarts, pauses, swipes on a phone, resizes.
+- Useful URL options: ?tutorial=1 forces the tutorial, ?tutorial=0 skips it, ?seed=N gives the same track every time, ?testerror shows the error panel.
 
 ### Things learned
 
@@ -35,14 +35,12 @@ Decisions: left/right = tilting the head (lean stays as an option). Sensitivity 
 
 - Felt fine. The trace showed swing-back damping working (blocked a -1.21 left at 64.5s right after a right).
 
-## Next: stage 2 (game with keyboard and touch)
+## Stage 2 notes (asset research)
 
 - Asked Pavan to download into asset-inbox/: Kenney Pixel Platformer, Pixel Platformer Industrial Expansion, 1-Bit Pack, Pixel Shmup, Kenney Fonts. When they arrive: unzip into asset-inbox/<pack>/, read each License.txt (expect CC0), build style preview mock-ups (scripts/ or a preview page), show 2 or 3 options.
 - Checked on itch.io: ansimuz "Warped Space Station" is paid, so skip it. "Warped Sci-Fi Lab" and "Warped Space Shooter" are free but give only informal licence wording, no named licence, so avoid them unless Pavan wants them.
 - No pack found has an astronaut seen from behind. Plan: hand-draw that sprite to match the chosen pack's palette.
-- First show Pavan 2 or 3 pixel-art style options from free CC0 packs (for example Kenney), with previews, and let them choose. See the asset rules in CLAUDE.md.
-- Then build the Phaser runner: 3 lanes, jump, slide, coins, speed ramp, shield, magnet, near miss bonus, instant restart and a tutorial on the first run.
-- Keep space in the layout for the webcam preview, which is added in stage 3 (see CLAUDE.md).
+- Before stage 4 art: show Pavan 2 or 3 pixel-art style options from free CC0 packs, with previews, and let them choose. See the asset rules in CLAUDE.md.
 
 ## How to resume
 
