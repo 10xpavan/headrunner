@@ -12,7 +12,8 @@
     "e2e": "bun scripts/e2e-all.ts",
     "cf": "bun --bun wrangler",
     "cf:local": "bun run build && bun --bun wrangler d1 migrations apply nod-runner-scores --local && bun --bun wrangler pages dev dist --port 8788",
-    "deploy": "bun run build && bun --bun wrangler d1 migrations apply nod-runner-scores --remote && bun --bun wrangler pages deploy dist --project-name nod-runner --branch main"
+    "deploy": "bun run build && bun --bun wrangler d1 migrations apply nod-runner-scores --remote && bun --bun wrangler pages deploy dist --project-name nod-runner --branch main",
+    "share": "bun run build && SHARE=1 vite preview"
   },
   "dependencies": {
     "@fontsource/orbitron": "6.0.0",
@@ -22,6 +23,7 @@
   "devDependencies": {
     "@types/bun": "^1.5.0",
     "@types/three": "^0.188.0",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
     "playwright": "^1.66.1",
     "typescript": "^5.9.0",
     "vite": "^8.4.6",

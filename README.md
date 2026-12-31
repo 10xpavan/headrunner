@@ -36,6 +36,8 @@ Then open:
 - http://127.0.0.1:5173/ for the game
 - http://127.0.0.1:5173/headtest.html for the head controls test
 
+To let friends on the same Wi-Fi play (webcam included), run `bun run share` and give them the "Network" https address it prints. Their browser will warn that the connection isn't private (the certificate is self-made); they choose Advanced → Proceed.
+
 ## Tests
 
 ```sh

@@ -39,3 +39,4 @@ Every third-party library, model and asset used by Nod Runner, with its licence.
 | Playwright | Headless browser tests | https://github.com/microsoft/playwright | Apache-2.0 |
 | MediaPipe test photo (`portrait.jpg`) | Fake webcam video for automated tests; downloaded locally, never committed or shipped | https://storage.googleapis.com/mediapipe-assets/portrait.jpg | Test asset in the MediaPipe repository |
 | Wrangler (`wrangler`) | Deploys to Cloudflare | https://github.com/cloudflare/workers-sdk | MIT or Apache-2.0 |
+| @vitejs/plugin-basic-ssl (local https for `bun run share`) | https://github.com/vitejs/vite-plugin-basic-ssl | MIT |
