@@ -1,12 +1,11 @@
 import { defineConfig } from "vite";
-import { resolve } from "node:path";
 
 export default defineConfig({
   build: {
     rollupOptions: {
       input: {
-        main: resolve(__dirname, "index.html"),
-        headtest: resolve(__dirname, "headtest.html"),
+        main: "index.html",
+        headtest: "headtest.html",
       },
     },
   },

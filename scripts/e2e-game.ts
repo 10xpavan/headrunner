@@ -43,7 +43,7 @@ const state = (page: Page) =>
       speed: w.speed as number,
       score: w.score as number,
       runs: s.runs as number,
-      fps: Math.round((window as any).__game.game.loop.actualFps),
+      fps: (window as any).__game.fps() as number,
       ahead: w.objs
         .filter((o: any) => !o.gone && o.z > 0 && ["wall", "barrier", "beam"].includes(o.kind))
         .map((o: any) => ({ k: o.kind, l: o.lane, z: o.z })) as Ahead[],
@@ -199,7 +199,7 @@ async function botStep(page: Page): Promise<string> {
   await page.waitForTimeout(300);
   await page.setViewportSize({ width: 1600, height: 800 });
   await page.waitForTimeout(300);
-  const size = await page.evaluate(() => `${(window as any).__game.game.scale.width}x${(window as any).__game.game.scale.height}`);
+  const size = await page.evaluate(() => (window as any).__game.size());
   check(size === "1600x800", "game resizes with the window", size);
   check(errors.length === 0, "no browser errors (resize)", errors.join(" | "));
   await ctx.close();

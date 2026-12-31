@@ -28,7 +28,7 @@ export const DEFAULT_SETTINGS: GestureSettings = { mode: "tilt", sensitivity: 1,
 // Base thresholds at sensitivity 1. Distances are in "eye widths" so they work at any distance from the camera.
 const TILT_DEG = 13;
 const LEAN = 0.3;
-// Up/down raised after first real-camera test (Pavan: up/down too sensitive at 0.16 / 1.3; left/right perfect).
+// Up/down raised after first real-camera test (the owner: up/down too sensitive at 0.16 / 1.3; left/right perfect).
 const VERT = 0.22;
 const VERT_SPEED = 1.7; // eye widths per second
 const RELEASE = 0.5; // must come back under this fraction of the threshold before the same gesture fires again
@@ -37,13 +37,16 @@ const VERT_COOLDOWN_MS = 350;
 // the opposite move needs a bigger motion, so the swing-back is not read as a move.
 const BOUNCE_MS = 450;
 const BOUNCE_FACTOR = 1.6;
-// Down (slide) only, after Pavan's test: the bar crossed the line but slides were missed, because people
+// Down (slide) only, after the owner's test: the bar crossed the line but slides were missed, because people
 // slow down as they reach the bottom of a duck, so the speed was low by the time the line was crossed.
 // A slide counts if the head was moving fast at any point in the last 300 ms, and the line is 10% easier.
-// Pavan's real ducks peaked at ~1.3 eye widths/s versus 1.7 needed, so down needs 0.65x the speed (slouching is ~0.1).
+// the owner's real ducks peaked at ~1.3 eye widths/s versus 1.7 needed, so down needs 0.65x the speed (slouching is ~0.1).
 const DOWN_SENS_BOOST = 1.1;
 const DOWN_SPEED_FACTOR = 0.65;
 const DOWN_SPEED_WINDOW_MS = 300;
+// If the head stays perfectly steady in one pose this long, that pose is the new rest (no move fires).
+// Heals a resting position that got stuck far off-centre. Nobody holds a game move this long.
+const HOLD_ADOPT_MS = 4000;
 const CALIBRATION_FRAMES = 8;
 const BASELINE_ADAPT_MS = 3000; // slowly follows the player's resting position when they are still
 
@@ -91,6 +94,7 @@ export class GestureDetector {
   private lastT = -Infinity;
   private history: { t: number; vert: number }[] = [];
   private speeds: { t: number; v: number }[] = [];
+  private hold: { t: number; f: Features } | null = null;
   debug: GestureDebug = {
     tracking: false,
     calibrated: false,
@@ -118,6 +122,13 @@ export class GestureDetector {
     this.debug.calibrated = false;
   }
 
+  /** Clear moves in progress but keep the resting position (e.g. after the tracker switches device). */
+  softReset(): void {
+    // Latches stay as they are, so a move being held isn't counted a second time.
+    this.history = [];
+    this.speeds = [];
+  }
+
   /** Call when no face is visible. */
   lost(): void {
     this.debug.tracking = false;
@@ -136,6 +147,14 @@ export class GestureDetector {
     this.debug.tracking = true;
 
     if (!this.base) {
+      // Only accept a resting position while the head is steady; if it moves, start collecting again.
+      const first = this.calib[0];
+      if (first) {
+        const e = (first.eye + f.eye) / 2;
+        const moved =
+          Math.abs(f.tilt - first.tilt) > 3 || Math.abs(f.x - first.x) / e > 0.08 || Math.abs(f.y - first.y) / e > 0.08;
+        if (moved) this.calib = [];
+      }
       this.calib.push(f);
       if (this.calib.length < CALIBRATION_FRAMES) return out;
       const n = this.calib.length;
@@ -219,6 +238,24 @@ export class GestureDetector {
     } else if (Math.abs(vert) < vertThr * RELEASE) {
       this.vertRelease = { t: s.t, from: this.vertLatch };
       this.vertLatch = "none";
+    }
+
+    // ---- Steady in one pose for a long time: adopt it as the rest.
+    const h = this.hold;
+    const steady =
+      h &&
+      Math.abs(f.tilt - h.f.tilt) < 3 &&
+      Math.abs(f.x - h.f.x) / eye < 0.08 &&
+      Math.abs(f.y - h.f.y) / eye < 0.08;
+    if (!steady) this.hold = { t: s.t, f };
+    else if (s.t - h.t > HOLD_ADOPT_MS && (Math.abs(lateral) >= RELEASE || Math.abs(vert) >= vertThr * RELEASE)) {
+      this.base = { ...f };
+      this.lateralLatch = "none";
+      this.vertLatch = "none";
+      this.lateralRelease = { t: -Infinity, from: "none" };
+      this.vertRelease = { t: -Infinity, from: "none" };
+      this.hold = { t: s.t, f };
+      return out;
     }
 
     // ---- Slowly follow the resting position while the player is steady and not mid-move.

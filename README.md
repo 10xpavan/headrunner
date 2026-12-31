@@ -1,10 +1,10 @@
 # Headrunner (working title: Nod Runner)
 
-A free browser game you play **with your head**. Tilt your head to switch lanes, move it up quickly to jump and down quickly to slide, and dash along a colourful space station as a blocky astronaut.
+A free browser game you play **with your head**. Tilt your head to switch lanes, move it up quickly to jump and down quickly to slide, and dash along a colourful voxel space station as a blocky astronaut.
 
 No install, no sign-up, no controller: open a link, allow the camera, and play. Keyboard and touch swipes always work too.
 
-> **Status:** early development. The head controls work. The game runs with keyboard and swipe, using placeholder shapes. See [Roadmap](#roadmap).
+> **Status:** early development. Head controls, guided calibration and the webcam window work on a test page. The 3D game runs with keyboard and swipe. See [Roadmap](#roadmap).
 
 ## How it works
 
@@ -14,8 +14,8 @@ No install, no sign-up, no controller: open a link, allow the camera, and play. 
 
 ## Roadmap
 
-1. ✅ Head controls test page. 🔨 Calibration and webcam window.
-2. 🔨 Endless runner with keyboard and swipe (moving to Three.js with a voxel look).
+1. ✅ Head controls, guided calibration and webcam window.
+2. ✅ 3D endless runner with keyboard and swipe (Three.js, voxel look). Being tested now.
 3. Head controls in the game, auto-pause when your face is lost.
 4. Art, chiptune music, sound and effects.
 5. Missions, unlockable skins and trails, combos.
@@ -48,7 +48,7 @@ The browser tests use a fake webcam video of a face that tilts, leans, jumps and
 
 ## Built with
 
-TypeScript, Vite, MediaPipe Tasks Vision and Bun. Every third-party library and asset, with its licence, is listed in [CREDITS.md](CREDITS.md).
+TypeScript, Three.js, Vite, MediaPipe Tasks Vision and Bun. Pixel textures are drawn in code. Every third-party library and asset, with its licence, is listed in [CREDITS.md](CREDITS.md).
 
 ## Privacy and safety
 

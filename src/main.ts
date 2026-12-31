@@ -1,41 +1,33 @@
 import { installErrorReporter, addReportInfo, reportError } from "./ui/errors";
 installErrorReporter();
 
-import Phaser from "phaser";
-import { GameScene } from "./game/scene";
+import { Game } from "./game3d/game";
 
 try {
-  const game = new Phaser.Game({
-    type: Phaser.AUTO,
-    parent: "game",
-    backgroundColor: "#0b0d1f",
-    pixelArt: true,
-    scale: { mode: Phaser.Scale.RESIZE, width: "100%", height: "100%" },
-    scene: [GameScene],
-    banner: false,
-  });
-
-  const scene = () => game.scene.getScene("game") as GameScene | null;
+  const game = new Game(document.getElementById("game")!);
+  const canvas = document.querySelector<HTMLCanvasElement>("#game canvas")!;
   addReportInfo(() => {
-    const s = scene();
-    const w = s?.world;
+    const w = game.world;
     return {
       game: {
-        state: s?.state,
-        runs: s?.runs,
-        fps: Math.round(game.loop.actualFps),
-        renderer: game.renderer?.type === Phaser.WEBGL ? "WebGL" : "Canvas",
-        size: `${game.scale.width}x${game.scale.height}`,
-        controls: s?.controls?.lastSource,
-        tutorialStep: s?.tutorial?.stepId ?? null,
-        score: w?.score,
-        distance: w ? Math.round(w.distance) : null,
-        speed: w ? Number(w.speed.toFixed(1)) : null,
+        state: game.state,
+        runs: game.runs,
+        fps: Math.round(game.fps),
+        size: `${innerWidth}x${innerHeight}`,
+        controls: game.controls.lastSource,
+        tutorialStep: game.tutorial?.stepId ?? null,
+        score: w.score,
+        distance: Math.round(w.distance),
+        speed: Number(w.speed.toFixed(1)),
       },
     };
   });
   // For automated tests.
-  (window as unknown as Record<string, unknown>).__game = { game, scene };
+  (window as unknown as Record<string, unknown>).__game = {
+    scene: () => game,
+    fps: () => Math.round(game.fps),
+    size: () => `${canvas.clientWidth}x${canvas.clientHeight}`,
+  };
 } catch (e) {
-  reportError(e, "The game could not start.");
+  reportError(e, "The game could not start. Your browser may not support 3D graphics (WebGL).");
 }

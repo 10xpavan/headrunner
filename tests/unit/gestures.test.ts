@@ -166,7 +166,7 @@ test("up/down sensitivity is separate from left/right", () => {
   expect(names(run(new GestureDetector({ vertSensitivity: 1.5 }), steps))).toEqual(["jump"]);
 });
 
-test("Pavan's missed slide (rebuilt from a real trace at 66.5-66.9 s) now counts", () => {
+test("the owner's missed slide (rebuilt from a real trace at 66.5-66.9 s) now counts", () => {
     const d = new GestureDetector();
   // Trace samples at 66.5, 66.7, 66.8, 66.9 s: 0.04, 0.295, 0.42, 0.50 eye widths (frames: 6, 3, 3).
   const pts = [0.04, 0.295, 0.42, 0.5].map((v) => 0.45 + v * 0.12);
@@ -200,4 +200,38 @@ test("down is 10% easier than up", () => {
   // 0.025 = 0.208 eye widths: past the down line (0.22 / 1.1 = 0.2), short of the up line (0.22).
   expect(names(run(new GestureDetector(), [[1000, {}], [250, { cy: 0.475 }], [800, {}]]))).toEqual(["slide"]);
   expect(run(new GestureDetector(), [[1000, {}], [250, { cy: 0.425 }], [800, {}]])).toEqual([]);
+});
+
+test("recentring while moving waits until the head is steady", () => {
+  const d = new GestureDetector({ mode: "tilt" });
+  run(d, [[1000, {}]]);
+  d.recalibrate();
+  // Head swings through -20 while recentring, then settles straight: rest must be straight, not tilted.
+  const r: Gesture[] = [];
+  let t = 2000;
+  for (const [dur, tilt] of [[100, -5], [100, -12], [200, -20], [100, -10], [700, 0], [400, -20], [600, 0], [400, 20], [600, 0]] as const)
+    for (const end = t + dur; t < end; t += 33) r.push(...d.update(face(t, 0.5, 0.45, tilt)));
+  expect(r).toEqual(["left", "right"]);
+});
+
+test("after a device switch the resting position is kept", () => {
+  const d = new GestureDetector({ mode: "tilt" });
+  const r = run(d, [[1000, {}], [300, { tilt: 20 }]]);
+  d.softReset();
+  let t = 1400;
+  const out: Gesture[] = names(r);
+  for (const [dur, tilt] of [[600, 0], [400, -20], [600, 0]] as const)
+    for (const end = t + dur; t < end; t += 33) out.push(...d.update(face(t, 0.5, 0.45, tilt)));
+  expect(out).toEqual(["right", "left"]);
+});
+
+test("a resting position stuck far off-centre heals itself after holding still", () => {
+  const d = new GestureDetector({ mode: "tilt" });
+  // Rest captured at +16 degrees (e.g. a bad first reading), then the player sits straight and still.
+  const r: Gesture[] = [];
+  let t = 0;
+  for (const [dur, tilt] of [[400, 16], [5000, 0], [400, 20], [700, 0], [400, -20], [700, 0]] as const)
+    for (const end = t + dur; t < end; t += 33) r.push(...d.update(face(t, 0.5, 0.45, tilt)));
+  // Sitting straight first reads as one left (0 is 16 left of the bad rest); after 4 s it heals and both work.
+  expect(r).toEqual(["left", "right", "left"]);
 });

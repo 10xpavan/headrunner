@@ -25,3 +25,8 @@ const vf = [
 ].join(",");
 await $`ffmpeg -y -loglevel error -loop 1 -framerate 30 -i ${img} -t 18 -vf ${vf} -q:v 4 -f mjpeg ${out}`;
 console.log("made", out);
+
+// A dim copy, like a room with the lights low, to check tracking and the "bit dark" tip.
+const dim = `${dir}/head-moves-dim.mjpeg`;
+await $`ffmpeg -y -loglevel error -f mjpeg -framerate 30 -i ${out} -vf eq=brightness=-0.42:contrast=0.5,format=yuvj420p -q:v 4 -f mjpeg ${dim}`;
+console.log("made", dim);

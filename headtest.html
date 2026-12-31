@@ -9,23 +9,17 @@
   <body>
     <header>
       <h1>Nod Runner <span>head controls test</span></h1>
-      <p class="privacy">🔒 Your camera video stays on this computer. Nothing is uploaded.</p>
+      <p class="privacy">🔒 Your camera video stays on this computer. Nothing is uploaded or recorded.</p>
     </header>
 
     <main>
       <section class="cam">
-        <div class="video-wrap">
-          <video id="video" playsinline muted></video>
-          <canvas id="overlay"></canvas>
-          <div id="cam-placeholder">
-            <p>Press <b>Start camera</b> and allow camera access.</p>
-            <p class="small">Sit about an arm's length from the screen, face lit from the front.</p>
-          </div>
-        </div>
+        <h2 class="first">Camera</h2>
         <p id="status" class="status">Not started.</p>
         <div class="buttons">
           <button id="start" class="primary" type="button">Start camera</button>
-          <button id="recal" type="button" disabled>Recentre (sit still)</button>
+          <button id="recal" type="button" disabled title="Sit still and tap">⟲ Recentre</button>
+          <button id="redo" type="button" disabled>Redo practice</button>
           <button id="reset" type="button">Reset counts</button>
         </div>
         <div class="settings">
@@ -47,6 +41,12 @@
             <output id="vsens-out">1.0</output>
           </label>
         </div>
+        <h2>The camera window (top right)</h2>
+        <ul class="tips">
+          <li>It's mirrored, like a mirror. The green circle follows your face.</li>
+          <li>The arrows light up when a move counts.</li>
+          <li>Below it: <b>⟲</b> recentre, <b>▭</b> smaller or bigger, <b>✕</b> hide.</li>
+        </ul>
       </section>
 
       <section class="results">
@@ -77,10 +77,10 @@
           <div><dt>Runs on</dt><dd id="st-dev">–</dd></div>
         </dl>
 
+        <button id="copy-report" type="button" class="ghost">Copy test report</button>
         <h2>Last moves</h2>
         <ol id="log" class="log"></ol>
 
-        <button id="copy-report" type="button" class="ghost">Copy test report</button>
       </section>
     </main>
 

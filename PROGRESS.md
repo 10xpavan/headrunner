@@ -1,20 +1,33 @@
 # Progress
 
-## Complete brief received (2026-12-31)
+## Current state (updated 2026-12-31, after the complete brief)
 
-Pavan's complete brief replaced the spec (now `spec.md`). Main changes: Three.js replaces Phaser, voxel look, a new build order, engagement features, and a private GitHub backup.
+**New stage 1 (head controls, calibration, webcam window): built and tested.**
+- `src/head/camwindow.ts`: mirrored webcam window with a face marker, arrows that light up, a face-lost warning, a "bit dark" tip (brightness check once a second), and recentre, smaller and hide buttons.
+- `src/head/calibration.ts`: guided calibration (find face, hold still, practise left, right, up, down), "Make it easier" after 7 s, remembered in localStorage (`nodrunner.calibrated`).
+- Head test page (/headtest.html) now uses both. ?skipcal skips calibration, ?nolight turns off the brightness check.
+- Dim light: the very dark test video (brightness 17/255) still tracks all four moves.
+- Bugs fixed: re-centring now waits until the head is steady; after the graphics-card-to-processor switch the resting position is kept (it used to re-centre mid-tilt and flip directions).
 
-Mapping of work already done to the new build order:
-- New stage 1 (head controls, calibration, webcam window): gesture detection and the test page are done. Still to do: guided calibration with a practice of each move, one-tap recalibrate, and the webcam window component (mirrored, face marker, arrows, hide or smaller, face-lost warning).
-- New stage 2 (game with keyboard and swipe): rules, tutorial, input and layout are done (`src/game/`) and engine independent. The Phaser drawing (`scene.ts`) must be replaced with Three.js.
+**New stage 2 (game with keyboard and swipe, Three.js): built, waiting for the owner to test.**
+- `src/game3d/`: camera.ts (fits any screen; unit-tested so the webcam corner and score never overlap play), textures.ts (16x16 pixel textures in code), models.ts (voxel astronaut, obstacles, track, stars, planets), game.ts (screens, DOM HUD, drawing).
+- Rules, tutorial and input from `src/game/` are reused unchanged. Phaser was removed.
+- One colour per action: orange barrier = jump, magenta beam = slide, blue wall = change lane.
+- Already in: squash and stretch, light screen shake, popups, "only X short" on game over.
 
-## Current state (2026-12-31)
+**Asset decision:** the owner has choice paralysis, so Claude picks the assets (no style previews). Kenney and OpenGameArt block automated fetching, so textures are generated in code and sounds will come from open-source chiptune libraries.
 
-**Stage 1: head controls test page. DONE, approved by Pavan ("pretty good, feels fine").**
+**Browser tests:** `bun run e2e` builds, serves the built copy on port 4173, and runs both suites. The head test suite has step timestamps and a watchdog; one test (head moves after the camera-blocked test) stalls in the full suite only, under investigation.
+
+**GitHub:** public repo https://github.com/10xpavan/headrunner (clean history, noreply email). The old repo `headrunner-old-private` must stay private; the owner may delete it.
+
+## Earlier history (before the complete brief)
+
+**Stage 1: head controls test page. DONE, approved by the owner ("pretty good, feels fine").**
 
 Decisions: left/right = tilting the head (lean stays as an option). Sensitivity 1.0 for both.
 
-**Stage 2: game with keyboard and touch. Built and tested, waiting for Pavan's feedback.**
+**Stage 2: game with keyboard and touch. Built and tested, waiting for the owner's feedback.**
 
 - Game: http://127.0.0.1:5173/ . Head test is still at /headtest.html.
 - Placeholder shapes for now. Real art waits for the style choice (Kenney packs in asset-inbox/, not downloaded yet) and comes in stage 4.
@@ -30,14 +43,14 @@ Decisions: left/right = tilting the head (lean stays as an option). Sensitivity 
 
 ### Feedback round 1 (real laptop webcam, 20 fps, 21 ms on graphics card)
 
-- Pavan: left/right is perfect at sensitivity 1.0 (tilt mode); up/down was too sensitive.
+- the owner: left/right is perfect at sensitivity 1.0 (tilt mode); up/down was too sensitive.
 - Report showed opposite moves in pairs about 0.5 s apart (left then right, slide then jump): the head swinging back past centre.
 - Changes: up/down trigger raised (0.16 to 0.22 eye widths, speed 1.3 to 1.7); separate up/down sensitivity slider; for 0.45 s after a move ends, the opposite move needs 1.6x the motion; test report now includes a 15 s movement trace.
 
 ### Feedback round 3: slides sometimes missed
 
-- Pavan saw the bar cross the down line without counting. Cause: a slide needed both position and speed at the same moment, and ducks slow down at the bottom. Their real ducks peaked at ~1.3 eye widths/s versus 1.7 needed.
-- Fix (down only, up unchanged): peak speed over the last 300 ms counts; down speed needs 0.65x; down line 10% easier. Pavan asked not to be asked to retest this.
+- the owner saw the bar cross the down line without counting. Cause: a slide needed both position and speed at the same moment, and ducks slow down at the bottom. Their real ducks peaked at ~1.3 eye widths/s versus 1.7 needed.
+- Fix (down only, up unchanged): peak speed over the last 300 ms counts; down speed needs 0.65x; down line 10% easier. the owner asked not to be asked to retest this.
 
 ### Feedback round 2
 
@@ -45,10 +58,10 @@ Decisions: left/right = tilting the head (lean stays as an option). Sensitivity 
 
 ## Stage 2 notes (asset research)
 
-- Asked Pavan to download into asset-inbox/: Kenney Pixel Platformer, Pixel Platformer Industrial Expansion, 1-Bit Pack, Pixel Shmup, Kenney Fonts. When they arrive: unzip into asset-inbox/<pack>/, read each License.txt (expect CC0), build style preview mock-ups (scripts/ or a preview page), show 2 or 3 options.
-- Checked on itch.io: ansimuz "Warped Space Station" is paid, so skip it. "Warped Sci-Fi Lab" and "Warped Space Shooter" are free but give only informal licence wording, no named licence, so avoid them unless Pavan wants them.
+- Asked the owner to download into asset-inbox/: Kenney Pixel Platformer, Pixel Platformer Industrial Expansion, 1-Bit Pack, Pixel Shmup, Kenney Fonts. When they arrive: unzip into asset-inbox/<pack>/, read each License.txt (expect CC0), build style preview mock-ups (scripts/ or a preview page), show 2 or 3 options.
+- Checked on itch.io: ansimuz "Warped Space Station" is paid, so skip it. "Warped Sci-Fi Lab" and "Warped Space Shooter" are free but give only informal licence wording, no named licence, so avoid them unless the owner wants them.
 - No pack found has an astronaut seen from behind. Plan: hand-draw that sprite to match the chosen pack's palette.
-- Before stage 4 art: show Pavan 2 or 3 pixel-art style options from free CC0 packs, with previews, and let them choose. See the asset rules in CLAUDE.md.
+- Before stage 4 art: show the owner 2 or 3 pixel-art style options from free CC0 packs, with previews, and let them choose. See the asset rules in CLAUDE.md.
 
 ## How to resume
 

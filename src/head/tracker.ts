@@ -52,7 +52,7 @@ export class HeadTracker {
   private lastTimestamp = 0;
   delegate: "GPU" | "CPU" | "none" = "none";
   onFrame: (f: FrameInfo) => void = () => {};
-  /** Called after switching from graphics card to processor; positions shift slightly, so recentre. */
+  /** Called after switching from graphics card to processor. Positions shift slightly: clear moves in progress. */
   onDelegateChange: () => void = () => {};
 
   get ready(): boolean {

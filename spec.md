@@ -1,6 +1,6 @@
 # Nod Runner: version 1 spec
 
-Pavan · 31 December 2026 · Updated with the complete brief (this brief wins over earlier versions)
+31 December 2026 · Updated with the complete brief (this brief wins over earlier versions)
 
 ## Goal
 
@@ -8,7 +8,7 @@ A free browser game you play with your head, built as an experiment and to reach
 
 ## How we work
 
-- Pavan can't code or debug. Claude writes, runs, tests and fixes everything.
+- the owner can't code or debug. Claude writes, runs, tests and fixes everything.
 - After each stage: test it, commit, give the link and say what to try in plain English, then wait for feedback.
 - Errors show on screen with a "Copy error report" button.
 - Everything must be free. Never ask for a card or a paid plan.
@@ -37,7 +37,7 @@ A free browser game you play with your head, built as an experiment and to reach
 - Obstacles stand out clearly, with one colour per action.
 - Squash and stretch, block-burst particles, coin trails, light screen shake, score popups, chiptune music and sounds, mute button.
 - Use free assets and libraries (Kenney, OpenGameArt, GitHub). Prefer CC0; credit others in CREDITS.md. Skip unclear, non-commercial or GPL licences.
-- Show Pavan 2 or 3 style previews before adding art.
+- Show the owner 2 or 3 style previews before adding art.
 
 ## Controls
 

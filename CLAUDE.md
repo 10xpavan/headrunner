@@ -1,16 +1,16 @@
 # Nod Runner: rules and plan for Claude
 
-The spec is `spec.md` (updated 2026-12-31 with Pavan's complete brief, which wins over anything older). Progress and how to resume are in `PROGRESS.md`. Read both at the start of a session.
+The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which wins over anything older). Progress and how to resume are in `PROGRESS.md`. Read both at the start of a session.
 
 ## Who the user is and how to work
 
-- The user (Pavan) does not code or debug. Claude writes, runs, tests and fixes everything.
+- The user (the owner) does not code or debug. Claude writes, runs, tests and fixes everything.
 - Don't ask technical questions. Choose sensibly and say what was chosen in one line.
 - When something needs the user (a password, a Cloudflare login, a payment, deleting something), explain it step by step in plain English.
 - Keep everything free (free tiers, free assets, no paid services). Never ask for a card or a paid plan.
 - Back up to the PUBLIC GitHub repo https://github.com/10xpavan/headrunner (`gh` is signed in as 10xpavan). Push after each commit. Keep README.md up to date so visitors know what the project is.
-- The repo is public: never commit personal data (emails, real names beyond the GitHub username, paths, device details, error reports pasted by Pavan, keys or passwords). Commits use the GitHub noreply email (set in this repo's git config). Check `git log --format='%ae'` before pushing.
-- The old private repo `headrunner-old-private` holds history with Pavan's personal email. Keep it private; Pavan may delete it.
+- The repo is public: never commit personal data (emails, real names, paths, device details, error reports pasted by the owner, keys or passwords). Commits use the GitHub noreply email (set in this repo's git config). Check `git log --format='%ae'` before pushing.
+- The old repo `headrunner-old-private` must stay private; the owner may delete it.
 - Errors must be visible on screen with a "Copy error report" button (`src/ui/errors.ts`). Every page calls `installErrorReporter()` first.
 
 ## Each stage
@@ -36,7 +36,7 @@ The spec is `spec.md` (updated 2026-12-31 with Pavan's complete brief, which win
 - Look: original blocky voxel style with crisp pixel textures (nearest-neighbour filtering). Never use Minecraft assets, characters or names.
 - Head tracking: MediaPipe Face Landmarker (`@mediapipe/tasks-vision`), running in the browser. The model is in `public/models/`. The wasm files are copied into `public/mediapipe/` by `bun run copy-wasm` (runs on install and on dev and build).
 - `src/head/gestures.ts` holds the pure gesture logic (unit tested). `src/head/tracker.ts` handles the camera and MediaPipe. It tries the graphics card first and switches to the processor if detection is slow.
-- Head settings Pavan likes: tilt for left/right, both sensitivities 1.0. Down needs less speed than up (people duck more gently).
+- Head settings the owner likes: tilt for left/right, both sensitivities 1.0. Down needs less speed than up (people duck more gently).
 - `src/game/world.ts` holds the game rules with no drawing (unit tested, including a robot that must survive random tracks). Keep rules separate from drawing.
 - Coordinates are mirrored, so "left" is always the player's left.
 - Headless tests use a fake webcam video made by `scripts/make-test-video.ts` from MediaPipe's public test photo (in `tests/fixtures/`, gitignored, never shipped).
@@ -49,7 +49,8 @@ The spec is `spec.md` (updated 2026-12-31 with Pavan's complete brief, which win
 - Check each licence on its source page. List every item with its link and licence in `CREDITS.md`.
 - Don't run scripts from unknown repos.
 - Keep one consistent style (blocky voxel with crisp pixel textures) and keep downloads small.
-- Before adding art, show the user 2 or 3 style options with previews and let them choose.
+- UPDATE (the owner, 2026-12-31): the owner has choice paralysis. Do NOT show style options; Claude picks the assets and fetches them. the owner may later supply replacements to swap in.
+- Kenney and OpenGameArt block automated downloads; never work around that (no fake browser user agents). Use sources that allow automated fetching (GitHub releases and raw files, npm, Google Fonts), or generate original pixel textures and sounds in code.
 - If a file must be downloaded by the user, give the link and say exactly where to put it.
 
 ## Webcam window (user's requirements; built in stage 1, shown in the game from stage 3)
@@ -69,7 +70,7 @@ The spec is `spec.md` (updated 2026-12-31 with Pavan's complete brief, which win
 - Guided calibration before the first run, with a practice of each move, and one-tap recalibrate.
 - Auto-pause if the face is lost or the tab is hidden, then 3-2-1 to resume.
 - Hands-free start and restart that can't trigger by accident.
-- Must work with glasses and in dim light; tell Pavan how to test that.
+- Must work with glasses and in dim light; tell the owner how to test that.
 
 ## Privacy and safety (from the spec)
 
