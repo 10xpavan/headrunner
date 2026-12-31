@@ -1,6 +1,7 @@
 // The 3D game: screens (title, countdown, play, pause, game over), the HUD, head controls, and drawing with Three.js.
 // Game rules live in ../game/world.ts; this file only shows them.
 
+import { BOOSTERS, loadBoosters, payFor, priceToday, type BoosterId, type BoosterState } from "../game/boosters";
 import { GhostRecorder, GhostPlayer, decodeGhost, type GhostData } from "../game/ghost";
 import { loadRank, addPoints, pointsToNext, runPoints, rewardFor, rewardText, type RankState, type Reward } from "../game/rank";
 import { loadReveal, revealKey, shown, isNew, markSeen, newlyShown, type Feature, type RevealState } from "../game/reveal";
@@ -41,6 +42,7 @@ const STORE_MISSIONS = "nodrunner.missions";
 const STORE_BEST_DIST = "nodrunner.bestDistance";
 const STORE_RANK = "nodrunner.rank";
 const STORE_DAILY_GHOST = "nodrunner.dailyGhost";
+const STORE_BOOSTERS = "nodrunner.boosters";
 const GHOST_AHEAD = 1.6; // the ghost flies just in front of you so it's never hidden behind your ship
 const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const TRACK_LEN = Z_FAR + 19;
@@ -102,6 +104,9 @@ export class Game {
   /** Pilot rank: points every run, a reward at each rank. */
   rank: RankState = loadRank(localStorage.getItem(STORE_RANK));
   private lastRunPoints = 0;
+  /** Pre-run booster: the one picked for the next run (unlocked at pilot rank 4). */
+  booster: BoosterId | null = null;
+  boosters: BoosterState = loadBoosters(localStorage.getItem(STORE_BOOSTERS));
   /** Ghost race: this run's moves are recorded; a friend's (or your best daily) ghost may fly alongside. */
   private ghostRec = new GhostRecorder();
   ghost: GhostPlayer | null = null;
@@ -272,6 +277,11 @@ export class Game {
       #hud .new{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#ff3fa4;color:#fff;font:900 10px Orbitron,system-ui,sans-serif;letter-spacing:1px;vertical-align:middle;box-shadow:0 0 10px #ff3fa4}
       #hud .extras{margin:10px auto 0;display:flex;flex-wrap:wrap;gap:6px 8px;justify-content:center;max-width:520px}
       #hud .extras[hidden]{display:none}
+      #hud .boosters{margin:10px auto 0;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;font:700 11px Orbitron,system-ui,sans-serif;color:#b8f7ff;letter-spacing:1px}
+      #hud .boosters button{pointer-events:auto;cursor:pointer;background:#29c8ff12;color:#dff;border:1px solid #29c8ff66;border-radius:999px;font:700 12px Orbitron,system-ui,sans-serif;padding:6px 11px}
+      #hud .boosters button.on{background:linear-gradient(90deg,#29c8ff,#7dffb0);color:#04121c;border-color:transparent;box-shadow:0 0 14px #29c8ff88}
+      #hud .boosters button small{opacity:.8;margin-left:4px}
+      #hud .boosters .why{flex-basis:100%;font:12px system-ui,sans-serif;letter-spacing:0;color:#cfe}
       #hud .extras button{pointer-events:auto;cursor:pointer;background:#ffe06614;color:#ffe066;border:1px solid #ffe06688;border-radius:999px;font:700 12px Orbitron,system-ui,sans-serif;padding:6px 12px}
       #hud .extras button.hot{background:#ffe066;color:#1a0c40;box-shadow:0 0 14px #ffe06688}
       #hud .extras button[hidden]{display:none}
@@ -360,7 +370,7 @@ export class Game {
         <button data-act="keys">⌨ Keyboard / touch</button>
         <button data-act="hangar">🚀 Hangar</button>
         <button data-act="recal" hidden>⟲ Redo head setup</button>
-      </div><div class="extras" hidden><button data-x="daily">📅 DAILY CHALLENGE</button><button data-x="board">🏆 LEADERBOARD</button><button data-x="share">📤 SHARE</button><button data-x="ghost" class="hot" hidden>👻 RACE</button><small></small></div><div class="songs" hidden><button class="mashup2" title="Mashup: blend into a new song every few clean walls">🎧 MASHUP OFF</button><button class="songsbtn" title="Play your own songs (they stay on this device)">🎵 MY SONGS</button>
+      </div><div class="boosters" hidden></div><div class="extras" hidden><button data-x="daily">📅 DAILY CHALLENGE</button><button data-x="board">🏆 LEADERBOARD</button><button data-x="share">📤 SHARE</button><button data-x="ghost" class="hot" hidden>👻 RACE</button><small></small></div><div class="songs" hidden><button class="mashup2" title="Mashup: blend into a new song every few clean walls">🎧 MASHUP OFF</button><button class="songsbtn" title="Play your own songs (they stay on this device)">🎵 MY SONGS</button>
         <input type="file" accept="audio/*" multiple hidden><small></small></div></div>`;
     document.body.appendChild(hud);
     for (const k of ["score", "coins", "combo", "best", "powers", "prompt", "panel", "mute", "pausebtn", "count"]) this.hud[k] = hud.querySelector(`.${k}`)!;
@@ -379,6 +389,16 @@ export class Game {
     this.hud.btnBoard = hud.querySelector('[data-x="board"]')!;
     this.hud.btnShare = hud.querySelector('[data-x="share"]')!;
     this.hud.btnGhost = hud.querySelector('[data-x="ghost"]')!;
+    this.hud.boosters = hud.querySelector(".boosters")!;
+    this.hud.boosters.addEventListener("click", (ev) => {
+      const b = (ev.target as HTMLElement).closest("button");
+      if (!b) return;
+      ev.stopPropagation();
+      b.blur();
+      const id = b.dataset.b as BoosterId;
+      this.booster = this.booster === id ? null : id;
+      this.renderBoosters();
+    });
     this.hud.extrasNote = hud.querySelector(".extras small")!;
     this.hud.songs = hud.querySelector(".songs")!;
     this.hud.mixNote = hud.querySelector(".songs small")!;
@@ -515,7 +535,25 @@ export class Game {
     return (this.params.get("by") ?? "").slice(0, 16) || "A friend";
   }
 
+  private renderBoosters(): void {
+    const el = this.hud.boosters!;
+    const menu = (this.state === "title" || this.state === "dead") && !this.hud.panel!.hidden;
+    el.hidden = !menu || !this.rank.unlocked.includes("boosters");
+    if (el.hidden) return;
+    const day = dayKey();
+    const free = priceToday("turbo", this.boosters, day) === 0;
+    const chosen = BOOSTERS.find((b) => b.id === this.booster);
+    el.innerHTML =
+      `<span>BOOSTER${free ? " · 1 FREE TODAY" : ""}:</span>` +
+      BOOSTERS.map((b) => {
+        const price = priceToday(b.id, this.boosters, day);
+        return `<button data-b="${b.id}" class="${this.booster === b.id ? "on" : ""}" title="${b.desc}">${b.icon} ${b.name}<small>${price ? `${price} ◆` : "FREE"}</small></button>`;
+      }).join("") +
+      `<span class="why">${chosen ? `${chosen.desc}. Used on your next run (not in the daily challenge).` : "Pick one helper for your next run, or none."}</span>`;
+  }
+
   private updateExtras(): void {
+    this.renderBoosters();
     const menu = (this.state === "title" || this.state === "dead") && !this.hud.panel!.hidden;
     this.hud.extras!.hidden = !menu;
     if (!menu) return;
@@ -847,6 +885,16 @@ export class Game {
       opts.tutorial ?? (tutParam === "1" ? true : tutParam === "0" ? false : !localStorage.getItem(STORE_TUTORIAL));
     this.world = new World({ seed, autoSpawn: !wantTutorial, forgiving: wantTutorial });
     this.tutorial = wantTutorial ? new Tutorial(this.world) : null;
+    if (this.booster && !daily && !wantTutorial) {
+      const b = BOOSTERS.find((x) => x.id === this.booster)!;
+      if (payFor(b.id, this.boosters, this.shop, dayKey())) {
+        this.world.applyBooster(b.id);
+        localStorage.setItem(STORE_BOOSTERS, JSON.stringify(this.boosters));
+        this.save();
+        setTimeout(() => this.popup(`${b.icon} ${b.name.toUpperCase()}!`, "#7dffb0", 0.3), 200);
+      } else setTimeout(() => this.popup(`Not enough gems for ${b.name}`, "#cfe8ff", 0.3), 200);
+      this.booster = null;
+    }
     this.ghostRec = new GhostRecorder();
     this.lastGhost = "";
     this.ghostPassed = false;

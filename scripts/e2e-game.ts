@@ -348,6 +348,46 @@ async function botStep(page: Page): Promise<string> {
   await ctx.close();
 }
 
+// ---- 3h. Boosters (pilot rank 4+): one free a day, then they cost gems.
+{
+  const { page, ctx, errors } = await open("/?seed=4&tutorial=0");
+  check(!(await page.locator("#hud .boosters").isVisible()), "boosters stay hidden until pilot rank 4");
+  await page.evaluate(() => {
+    localStorage.setItem("nodrunner.rank", JSON.stringify({ rank: 4, points: 0, unlocked: ["boosters"] }));
+    const shop = JSON.parse(localStorage.getItem("nodrunner.shop") ?? "null");
+    if (shop) localStorage.setItem("nodrunner.shop", JSON.stringify({ ...shop, gems: 100 }));
+  });
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__game?.scene()?.world, null, { timeout: 15000 });
+  await page.evaluate(() => ((window as any).__game.scene().shop.gems = 100));
+  const row = page.locator("#hud .boosters");
+  check((await row.isVisible()) && /FREE TODAY/.test((await row.textContent()) ?? ""), "at rank 4 the booster row shows, with one free today");
+  await page.click('[data-b="turbo"]');
+  check((await page.locator('[data-b="turbo"].on').count()) === 1 && (await state(page)).state === "title", "picking a booster doesn't start the run");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(300);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game.scene();
+    return { turbo: g.world.turboLeft, gems: g.shop.gems, free: JSON.parse(localStorage.getItem("nodrunner.boosters")!).freeDay };
+  });
+  check(r.turbo > 0 && r.gems >= 100, "Turbo start is used on the run, free the first time (gems not taken)", JSON.stringify(r));
+  await page.evaluate(() => ((window as any).__game.scene().world.alive = false));
+  await page.waitForTimeout(500);
+  check(/60 ◆/.test((await row.textContent()) ?? "") && !/FREE TODAY/.test((await row.textContent()) ?? ""), "after the free one, boosters cost gems");
+  await page.waitForTimeout(1200);
+  await page.click('[data-b="shield"]');
+  const before = await page.evaluate(() => (window as any).__game.scene().shop.gems);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(300);
+  const r2 = await page.evaluate(() => {
+    const g = (window as any).__game.scene();
+    return { shield: g.world.shield, gems: g.shop.gems };
+  });
+  check(r2.shield && r2.gems === before - 40, "a paid booster costs its gems (Shield, 40)", JSON.stringify({ before, ...r2 }));
+  check(errors.length === 0, "no browser errors (boosters)", errors.join(" | "));
+  await ctx.close();
+}
+
 // ---- 3f. Treasure drone: stay in its lane to catch it for gems.
 {
   const { page, ctx, errors } = await open("/?seed=9&tutorial=0");

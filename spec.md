@@ -106,3 +106,12 @@ A free browser game you play with your head, built as an experiment and to reach
 - Head moves register reliably on a laptop, with no noticeable delay.
 - The game runs smoothly while the camera is tracking.
 - It is live at a public link with a working leaderboard.
+
+## Gamification (owner-approved 2026-12-31)
+
+Ideas from the Octalysis framework ("Actionable Gamification", Yu-kai Chou), white hat only (no loot boxes, countdown timers, streak punishment or fear of missing out):
+1. The menu starts simple and opens up as you play (NEW! tags); an easy first mission.
+2. Pilot rank: points every run; each rank unlocks something.
+3. A rare treasure drone to catch for gems; rare golden walls count double.
+4. Ghost race: a "beat my score" link lets a friend race your see-through ghost on the same course; the daily challenge races your own best daily run.
+5. Pre-run boosters (from rank 4): Turbo start, Shield, Mega magnet; one free a day, others cost gems; not in the daily challenge.

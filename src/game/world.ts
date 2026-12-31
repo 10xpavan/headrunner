@@ -1,6 +1,7 @@
 // The game rules, with no drawing. The scene draws whatever this says.
 // Units: one lane = 1 wide. z = distance ahead of the player (0 = at the player).
 
+import { TURBO_TIME, TURBO_SPEED, MEGA_MAGNET_TIME, type BoosterId } from "./boosters";
 import { Rng } from "./rng";
 
 export type Action = "left" | "right" | "jump" | "slide";
@@ -112,6 +113,8 @@ export class World {
   shield = false;
   magnetLeft = 0;
   invulnerableLeft = 0;
+  /** Turbo start booster: seconds of extra speed left. */
+  turboLeft = 0;
   private lastLaneChangeT = -10;
   private laneBefore = 0;
   private lastJumpStartT = -10;
@@ -176,6 +179,15 @@ export class World {
     const golden = this.autoSpawn && this.sd > 150 && this.rng.chance(GOLDEN_CHANCE);
     this.gates.push(golden ? { row, open, kind, golden } : { row, open, kind });
     return made;
+  }
+
+  /** Start-of-run booster. */
+  applyBooster(id: BoosterId): void {
+    if (id === "turbo") {
+      this.turboLeft = TURBO_TIME;
+      this.invulnerableLeft = TURBO_TIME + 1; // walls can't hurt you, and a second to settle after
+    } else if (id === "shield") this.shield = true;
+    else this.magnetLeft = MEGA_MAGNET_TIME;
   }
 
   get sliding(): boolean {
@@ -244,6 +256,11 @@ export class World {
     // Speed rises slowly with distance.
     const ramp = 1 - Math.exp(-this.distance / SPEED_DISTANCE);
     this.speed = (this.startSpeed + (MAX_SPEED - this.startSpeed) * ramp) * this.speedScale;
+    if (this.turboLeft > 0) {
+      // Ease out of the turbo over its last second.
+      this.speed *= 1 + (TURBO_SPEED - 1) * Math.min(1, this.turboLeft);
+      this.turboLeft = Math.max(0, this.turboLeft - dt);
+    }
     const dz = this.speed * dt;
     this.distance += dz;
 

@@ -18,7 +18,7 @@ No install, no sign-up, no controller: open a link, allow the camera, and play. 
 2. ✅ 3D neon tunnel racer with keyboard and swipe: walls with one opening, glowing clean passes, combos, three zones.
 3. ✅ Head controls in the game, hands-free start, auto-pause when your face is lost.
 4. ✅ Art, sound and effects. 18 upbeat tracks by Kevin MacLeod (CC BY 4.0), every clean pass plays a hit on the beat, optional **Mashup** that blends into a new track every 8 clean passes, and **MY SONGS** to play your own music (saved on your device, never uploaded).
-5. ✅ Missions, a hangar of unlockable ships and trails, near-miss combos, a "your best" flag and a daily gem bonus. Being tested now.
+5. ✅ Missions, a hangar of unlockable ships and trails, near-miss combos, a "your best" flag and a daily gem bonus. Plus: pilot ranks that unlock rewards, a rare treasure drone to catch, golden walls, ghost races against a friend's run (or your best daily run), and pre-run boosters. The menu starts simple and opens up as you play.
 6. 🛠 Online: weekly and all-time leaderboard, daily challenge (same course for everyone), shareable score cards and "beat my score" links. Built; going live on Cloudflare's free plan.
 
 The full plan is in [spec.md](spec.md).

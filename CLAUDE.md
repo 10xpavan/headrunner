@@ -94,6 +94,14 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 - MY SONGS: the player's own files, saved on the device in IndexedDB (`src/game3d/songstore.ts`), never uploaded; once added, only they play. Tempo found by `src/game/bpm.ts`.
 - Keep the separate mute button (M key). Pause button and P/Esc open the pause menu.
 
+## Gamification (owner-approved, 2026-12-31; white hat only: no loot boxes, countdown timers, streak punishment or FOMO)
+
+- Evolved UI (`src/game/reveal.ts`): a first visit shows only Play; missions/hangar/rank after run 1, daily/leaderboard/songs after run 2, with NEW! tags. The first mission is an easy one.
+- Pilot rank (`src/game/rank.ts`): points every run; each rank gives a reward (gems, trails, ships; boosters at rank 4).
+- Treasure drone and golden walls (rules in `World`): the drone flies in the next opening's lane and only gets closer while you stay in its lane; golden walls (about 6%) count double.
+- Ghost race (`src/game/ghost.ts`): share links carry `gs` (course seed) and `g` (packed moves); friends race a see-through ghost. The daily races your own best daily run. Courses depend only on the seed (`World.sd`), never on frame rate.
+- Boosters (`src/game/boosters.ts`): Turbo start / Shield / Mega magnet, one free a day, others cost gems; never in the daily challenge.
+
 ## Stage 6: online (Cloudflare free plan)
 
 - Hosting: Cloudflare Pages project `nod-runner` (https://nod-runner.pages.dev), static `dist/` + Pages Functions in `functions/` + a D1 database `nod-runner-scores` (binding `DB`, schema in `migrations/`). Settings in `wrangler.toml`.

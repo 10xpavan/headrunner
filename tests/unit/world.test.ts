@@ -320,3 +320,19 @@ test("golden walls count double for the combo", () => {
   }
   expect(seen).toBe(true);
 });
+
+test("turbo start booster: faster, and walls can't hurt you while it lasts", () => {
+  const a = new World({ seed: 3 });
+  const b = new World({ seed: 3 });
+  b.applyBooster("turbo");
+  for (let t = 0; t < 6; t += FRAME) {
+    a.shield = true; // the plain run is kept alive just to compare distance
+    a.update(FRAME);
+    b.update(FRAME);
+  }
+  expect(b.alive).toBe(true);
+  expect(b.distance).toBeGreaterThan(a.distance * 1.4);
+  const c = new World({ seed: 3 });
+  c.applyBooster("magnet");
+  expect(c.magnetLeft).toBe(25);
+});

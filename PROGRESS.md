@@ -9,11 +9,13 @@ Agreed order (white-hat only: no loot boxes, timers, streak punishment or FOMO):
 2. ✅ DONE (src/game/rank.ts). Pilot rank (Milestone Unlock): rank XP every run, each rank unlocks something (gems, trails, ships, boosters at rank 4); progress bar with the next unlock on menus; RANK UP popup.
 3. ✅ DONE (World drone + golden gates). Treasure drone (Easter Egg + Evanescent Opportunity): a rare golden drone flies ahead a few seconds, catch it for gems or it escapes; rare golden walls count double for the combo.
 4. ✅ DONE (src/game/ghost.ts; courses now depend only on the seed). Ghost race: the "beat my score" link carries the course seed + a compact path; the friend races a see-through ghost. Daily challenge: race your own best daily ghost.
-5. Pre-run booster pick (Meaningful Choice + Boosters): head start / opening shield / strong magnet; one free a day, others cost gems; unlocked at rank 4.
+5. ✅ DONE (src/game/boosters.ts; not used in the daily). Pre-run booster pick (Meaningful Choice + Boosters): head start / opening shield / strong magnet; one free a day, others cost gems; unlocked at rank 4.
 Then: Cloudflare (the owner signs in with `! bun run cf login`, planned for 2027-01-01 / 2027-01-02), create the D1 database, put its id in wrangler.toml, `bun run deploy`, test the live leaderboard.
-Progress on this list is marked below as each item is committed.
+All 5 done and pushed on 2026-12-31; waiting for the owner to try them. NEXT: the Cloudflare steps above (the owner signs in first).
 
 ## Current state (updated 2026-12-31, after the complete brief)
+
+**Gamification (all 5 items, 2026-12-31): built, tested, pushed; waiting for the owner's feedback.** Checks in scripts/e2e-game.ts sections 1b (first visit), 3e (rank), 3f (drone), 3g (ghost), 3h (boosters). The browser tests start as a returning player (everything unlocked) unless `open(..., fresh = true)`. Courses are now built from the seed only (`World.sd`), so they're identical on any frame rate.
 
 **Stage 6 (online): built and tested locally; waiting for the owner to sign in to Cloudflare so it can go online.** Leaderboard API (functions/api/scores.ts + D1), weekly/all-time/daily boards, nickname with rude-word filter, impossible-score check, daily challenge (same course for everyone each UTC day), share (score card picture + "beat my score" link), link preview picture and tags. After sign-in: create the D1 database, put its id in wrangler.toml, `bun run deploy`, then test the live site.
 
