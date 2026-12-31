@@ -6,7 +6,7 @@ Gamification ideas from the book "Actionable Gamification" by Yu-kai Chou (Octal
 reference copy is kept outside version control (see Claude's private notes); never commit it.
 Agreed order (white-hat only: no loot boxes, timers, streak punishment or FOMO):
 1. ✅ DONE (src/game/reveal.ts). Evolved UI + Beginner's Luck: first visit shows only Play; missions/hangar after run 1, daily/leaderboard/songs after run 2, with a NEW! tag; an easy first mission.
-2. Pilot rank (Milestone Unlock): rank XP every run, each rank unlocks something (gems, trails, ships, boosters at rank 4); progress bar with the next unlock on menus; RANK UP popup.
+2. ✅ DONE (src/game/rank.ts). Pilot rank (Milestone Unlock): rank XP every run, each rank unlocks something (gems, trails, ships, boosters at rank 4); progress bar with the next unlock on menus; RANK UP popup.
 3. Treasure drone (Easter Egg + Evanescent Opportunity): a rare golden drone flies ahead a few seconds, catch it for gems or it escapes; rare golden walls count double for the combo.
 4. Ghost race: the "beat my score" link carries the course seed + a compact path; the friend races a see-through ghost. Daily challenge: race your own best daily ghost.
 5. Pre-run booster pick (Meaningful Choice + Boosters): head start / opening shield / strong magnet; one free a day, others cost gems; unlocked at rank 4.

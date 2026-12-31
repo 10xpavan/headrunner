@@ -1,6 +1,7 @@
 // The 3D game: screens (title, countdown, play, pause, game over), the HUD, head controls, and drawing with Three.js.
 // Game rules live in ../game/world.ts; this file only shows them.
 
+import { loadRank, addPoints, pointsToNext, runPoints, rewardFor, rewardText, type RankState, type Reward } from "../game/rank";
 import { loadReveal, revealKey, shown, isNew, markSeen, newlyShown, type Feature, type RevealState } from "../game/reveal";
 import { Online } from "./online";
 import { dailySeed, dayKey } from "../game/online";
@@ -37,6 +38,7 @@ const STORE_TUTORIAL = "nodrunner.tutorialDone";
 const STORE_SHOP = "nodrunner.shop";
 const STORE_MISSIONS = "nodrunner.missions";
 const STORE_BEST_DIST = "nodrunner.bestDistance";
+const STORE_RANK = "nodrunner.rank";
 const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const TRACK_LEN = Z_FAR + 19;
 const COUNTDOWN = 3;
@@ -94,6 +96,9 @@ export class Game {
   private hud: Record<string, HTMLElement> = {};
   shop: ShopState = loadShop(localStorage.getItem(STORE_SHOP));
   missions = new MissionTracker(loadMissions(localStorage.getItem(STORE_MISSIONS)));
+  /** Pilot rank: points every run, a reward at each rank. */
+  rank: RankState = loadRank(localStorage.getItem(STORE_RANK));
+  private lastRunPoints = 0;
   run: RunStats = emptyRun();
   private runDone: Mission[] = []; // missions finished this run
   private missionCheckT = 0;
@@ -242,6 +247,12 @@ export class Game {
       #hud .audiobar button{position:static;pointer-events:auto;cursor:pointer;background:#ffffff14;color:#fff;border:1px solid #ffffff44;
         border-radius:999px;font:700 12px Orbitron,system-ui,sans-serif;padding:4px 10px}
       #hud .audiobar button[hidden]{display:none}
+      #hud .rank{margin-bottom:10px;padding:8px 10px;border-radius:12px;background:#29c8ff14;border:1px solid #29c8ff55}
+      #hud .rank .row{display:flex;justify-content:space-between;font:700 12px Orbitron,system-ui,sans-serif;color:#6ff7ff}
+      #hud .rank .bar{height:7px;border-radius:4px;background:#ffffff1a;margin:5px 0 4px;overflow:hidden}
+      #hud .rank .bar i{display:block;height:100%;background:linear-gradient(90deg,#29c8ff,#7dffb0);border-radius:4px}
+      #hud .rank .next{font:12px system-ui,sans-serif;color:#cfe}
+      #hud .rank .gain{color:#7dffb0}
       #hud .new{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#ff3fa4;color:#fff;font:900 10px Orbitron,system-ui,sans-serif;letter-spacing:1px;vertical-align:middle;box-shadow:0 0 10px #ff3fa4}
       #hud .extras{margin:10px auto 0;display:flex;flex-wrap:wrap;gap:6px 8px;justify-content:center;max-width:520px}
       #hud .extras[hidden]{display:none}
@@ -528,7 +539,10 @@ export class Game {
     p.querySelector("h1")!.textContent = title;
     p.querySelector("p")!.textContent = text;
     (p.querySelector(".btns") as HTMLElement).hidden = !buttons;
-    this.hud.missions!.innerHTML = buttons && (this.state === "title" || this.state === "dead") && shown(this.reveal, "missions") ? this.missionsHtml() : "";
+    this.hud.missions!.innerHTML =
+      buttons && (this.state === "title" || this.state === "dead")
+        ? (shown(this.reveal, "rank") ? this.rankHtml() : "") + (shown(this.reveal, "missions") ? this.missionsHtml() : "")
+        : "";
     this.label(this.hud.btnHangar!, "hangar", "🚀 Hangar");
     this.hud.btnHead!.textContent = this.head.active ? "🙂 Head controls ON (turn off)" : "🙂 Play with your head";
     this.hud.btnHead!.classList.toggle("primary", !this.head.active);
@@ -603,6 +617,33 @@ export class Game {
   private save(): void {
     localStorage.setItem(STORE_SHOP, JSON.stringify(this.shop));
     localStorage.setItem(STORE_MISSIONS, JSON.stringify(this.missions.state));
+    localStorage.setItem(STORE_RANK, JSON.stringify(this.rank));
+  }
+
+  /** Hand out a rank reward. An item you already own becomes gems instead. */
+  private giveReward(r: Reward): string {
+    if (r.kind === "gems") {
+      this.shop.gems += r.amount;
+      return `+${r.amount} ◆`;
+    }
+    if (r.kind === "item") {
+      if (this.shop.owned.includes(r.id)) {
+        this.shop.gems += 100;
+        return `+100 ◆ (you already had the ${r.name})`;
+      }
+      this.shop.owned.push(r.id);
+      return `${r.name} unlocked! Equip it in the Hangar`;
+    }
+    return `${r.name} unlocked!`;
+  }
+
+  private rankHtml(): string {
+    const r = this.rank;
+    const need = pointsToNext(r.rank);
+    const pct = Math.min(100, Math.round((r.points / need) * 100));
+    const gained = this.state === "dead" && this.lastRunPoints ? ` <span class="gain">+${this.lastRunPoints}</span>` : "";
+    return `<div class="rank"><div class="row"><span>PILOT RANK ${r.rank}${gained}</span><span>${r.points}/${need}</span></div>
+      <div class="bar"><i style="width:${pct}%"></i></div><div class="next">Next rank: ${rewardText(rewardFor(r.rank + 1))}</div></div>`;
   }
 
   /** A gold frame across the tunnel with "YOUR BEST" on it, at your best distance. */
@@ -814,12 +855,24 @@ export class Game {
       this.newBest = true;
       localStorage.setItem(STORE_BEST, String(score));
     }
+    // Pilot rank points for this run, and any rank-ups with their rewards.
+    this.lastRunPoints = runPoints(score, this.world.gatesCleared);
+    const ups = addPoints(this.rank, this.lastRunPoints);
+    ups.forEach((u, i) => {
+      const what = this.giveReward(u.reward);
+      setTimeout(() => {
+        this.popup(`RANK UP! PILOT RANK ${u.rank}`, "#7dffb0", 0.22);
+        this.popup(what, "#ffe066", 0.3);
+        this.audio.powerup();
+      }, 900 + i * 1600);
+    });
+    this.save();
     const before = this.reveal.runs;
     this.reveal.runs++;
     this.saveReveal();
     const unlocked = newlyShown(before, this.reveal.runs);
     const NAMES: Record<Feature, string> = { missions: "Missions", hangar: "Hangar", daily: "Daily challenge", board: "Leaderboard", songs: "My songs", rank: "Pilot rank" };
-    if (unlocked.length) setTimeout(() => this.popup(`NEW: ${unlocked.filter((f) => f !== "rank").map((f) => NAMES[f]).join(" + ")}!`, "#ff7ad9", 0.3), 600);
+    if (unlocked.length) setTimeout(() => this.popup(`NEW: ${unlocked.filter((f) => f !== "rank").map((f) => NAMES[f]).join(" + ")}!`, "#ff7ad9", 0.4), 600);
     this.showGameOver();
     this.submitScore();
   }

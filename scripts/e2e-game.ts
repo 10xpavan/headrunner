@@ -317,6 +317,36 @@ async function botStep(page: Page): Promise<string> {
   await ctx.close();
 }
 
+// ---- 3e. Pilot rank: points after every run, a reward at each new rank.
+{
+  const { page, ctx, errors } = await open("/?seed=8&tutorial=0");
+  await page.evaluate(() => localStorage.setItem("nodrunner.rank", JSON.stringify({ rank: 2, points: 245, unlocked: [] })));
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__game?.scene()?.world, null, { timeout: 15000 });
+  const bar = (await page.locator("#hud .rank").textContent()) ?? "";
+  check(/PILOT RANK 2/.test(bar) && /Bubblegum/.test(bar), "start screen shows your pilot rank and what the next rank unlocks", bar.replace(/\s+/g, " "));
+  await page.keyboard.press("Enter");
+  await page.evaluate(async () => {
+    const g = (window as any).__game.scene();
+    const keep = setInterval(() => (g.world.shield = true), 30);
+    await new Promise((r) => setTimeout(r, 2500));
+    clearInterval(keep);
+    g.world.coins += 10;
+    g.world.shield = false;
+    g.world.alive = false;
+  });
+  await page.waitForTimeout(3000);
+  const r = await page.evaluate(() => {
+    const g = (window as any).__game.scene();
+    return { rank: g.rank.rank, owned: g.shop.owned.includes("trail-pink"), saved: JSON.parse(localStorage.getItem("nodrunner.rank")!).rank };
+  });
+  check(r.rank === 3 && r.saved === 3, "a run's points raise your rank (and it's saved)", JSON.stringify(r));
+  check(r.owned, "the rank reward is given (Bubblegum trail unlocked)");
+  check(/\+\d+/.test((await page.locator("#hud .rank .gain").textContent()) ?? ""), "game over shows the rank points you just earned");
+  check(errors.length === 0, "no browser errors (rank)", errors.join(" | "));
+  await ctx.close();
+}
+
 // ---- 3c. Music: one free track on a smooth loop by default; Mashup toggle next to the sound button (remembered);
 //      the player's own songs are saved on the device and then played instead.
 {
