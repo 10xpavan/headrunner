@@ -2,7 +2,11 @@
 
 ## Current state (2026-12-31)
 
-**Stage 1: head controls test page. Built and tested, waiting for Pavan's feedback.**
+**Stage 1: head controls test page. DONE, approved by Pavan ("pretty good, feels fine").**
+
+Decisions: left/right = tilting the head (lean stays as an option). Sensitivity 1.0 for both.
+
+**Now: stage 2, step 1. Choosing an art style. Waiting for Pavan to download Kenney packs into `asset-inbox/`** (the Kenney and OpenGameArt sites block automated downloads; itch.io pages can be read).
 
 - Page: http://127.0.0.1:5173/headtest.html (start the server with `bun run dev`).
 - Detects left/right (by tilting the head or by leaning, switchable), jump (quick move up) and slide (quick move down).
@@ -22,13 +26,15 @@
 - Report showed opposite moves in pairs about 0.5 s apart (left then right, slide then jump): the head swinging back past centre.
 - Changes: up/down trigger raised (0.16 to 0.22 eye widths, speed 1.3 to 1.7); separate up/down sensitivity slider; for 0.45 s after a move ends, the opposite move needs 1.6x the motion; test report now includes a 15 s movement trace.
 
-### Waiting on Pavan
+### Feedback round 2
 
-- Retest after round 1 changes: is up/down right now at 1.0? Do the swing-back double moves still happen? Has leaning been tried?
-- Any false triggers, or moves that need too much effort? (Sensitivity setting that felt right.)
+- Felt fine. The trace showed swing-back damping working (blocked a -1.21 left at 64.5s right after a right).
 
 ## Next: stage 2 (game with keyboard and touch)
 
+- Asked Pavan to download into asset-inbox/: Kenney Pixel Platformer, Pixel Platformer Industrial Expansion, 1-Bit Pack, Pixel Shmup, Kenney Fonts. When they arrive: unzip into asset-inbox/<pack>/, read each License.txt (expect CC0), build style preview mock-ups (scripts/ or a preview page), show 2 or 3 options.
+- Checked on itch.io: ansimuz "Warped Space Station" is paid, so skip it. "Warped Sci-Fi Lab" and "Warped Space Shooter" are free but give only informal licence wording, no named licence, so avoid them unless Pavan wants them.
+- No pack found has an astronaut seen from behind. Plan: hand-draw that sprite to match the chosen pack's palette.
 - First show Pavan 2 or 3 pixel-art style options from free CC0 packs (for example Kenney), with previews, and let them choose. See the asset rules in CLAUDE.md.
 - Then build the Phaser runner: 3 lanes, jump, slide, coins, speed ramp, shield, magnet, near miss bonus, instant restart and a tutorial on the first run.
 - Keep space in the layout for the webcam preview, which is added in stage 3 (see CLAUDE.md).

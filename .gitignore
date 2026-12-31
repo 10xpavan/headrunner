@@ -4,3 +4,4 @@ public/mediapipe/
 tests/fixtures/
 test-results/
 *.log
+asset-inbox/
