@@ -276,3 +276,39 @@ test("position control: jump and slide still work while holding a side lane", ()
   expect(moves).toEqual(["left", "jump", "slide"]);
   expect(d.lane).toBe(-1);
 });
+
+// ---- Nods (tipping the head back or forward, without moving the face up or down)
+
+/** Like face(), but the nose tip moves relative to the eyes: positive = nose lower (looking down). */
+function nodFace(t: number, nod: number): FaceSample {
+  const f = face(t);
+  return { ...f, noseY: f.noseY + nod };
+}
+
+function runNod(det: GestureDetector, steps: [number, number][]): Gesture[] {
+  const out: Gesture[] = [];
+  let t = 0;
+  for (const [dur, nod] of steps)
+    for (const end = t + dur; t < end; t += 33) out.push(...det.update(nodFace(t, nod)));
+  return out;
+}
+
+test("a quick nod up (head tipped back) jumps, a nod down slides", () => {
+  const d = new GestureDetector();
+  // Eye width is 0.12, so 0.02 is ~0.17 eye widths: a ~20° nod.
+  expect(runNod(d, [[500, 0], [150, -0.02], [700, 0], [150, 0.022], [700, 0]])).toEqual(["jump", "slide"]);
+});
+
+test("a slow nod (looking up at the screen top) does nothing", () => {
+  const d = new GestureDetector();
+  const steps: [number, number][] = [[500, 0]];
+  for (let i = 1; i <= 30; i++) steps.push([100, -0.025 * (i / 30)]);
+  steps.push([1000, -0.025]);
+  expect(runNod(d, steps)).toEqual([]);
+});
+
+test("tilting left and right does not count as a nod", () => {
+  const d = new GestureDetector();
+  const moves = run(d, [[500, {}], [300, { tilt: -16 }], [500, {}], [300, { tilt: 16 }], [500, {}]]).map((e) => e.g);
+  expect(moves).toEqual(["left", "right"]);
+});

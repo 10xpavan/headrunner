@@ -39,6 +39,10 @@ const TILT_DEG = 13;
 const LEAN = 0.3;
 // Up/down raised after first real-camera test (the owner: up/down too sensitive at 0.16 / 1.3; left/right perfect).
 const VERT = 0.22;
+// Nodding (owner, 2026-12-31: "up and down tilts are not working properly"). A nod barely moves the face, so the
+// change in nose-below-eyes distance is added in. A ~20° nod up changes it by ~0.14 eye widths; x1.3 plus the small
+// face movement reaches the threshold.
+const NOD_WEIGHT = 1.3;
 const VERT_SPEED = 1.7; // eye widths per second
 const RELEASE = 0.5; // must come back under this fraction of the threshold before the same gesture fires again
 const VERT_COOLDOWN_MS = 350;
@@ -76,6 +80,8 @@ interface Features {
   y: number;
   tilt: number;
   eye: number;
+  /** Nod: how far the nose tip sits below the eye line, in eye widths (smaller = looking up). Ignores sideways tilt. */
+  nod: number;
 }
 
 function features(s: FaceSample): Features {
@@ -87,7 +93,10 @@ function features(s: FaceSample): Features {
   const eye = Math.hypot(rx - lx, ry - ly) || 1e-6;
   // Head tilted to the player's left drops the screen-left eye, so the angle goes negative.
   const tilt = (Math.atan2(ry - ly, rx - lx) * 180) / Math.PI;
-  return { x: s.noseX, y: (ly + ry + s.noseY) / 3, tilt, eye };
+  const ux = (rx - lx) / eye;
+  const uy = (ry - ly) / eye;
+  const nod = ((s.noseX - (lx + rx) / 2) * -uy + (s.noseY - (ly + ry) / 2) * ux) / eye;
+  return { x: s.noseX, y: (ly + ry + s.noseY) / 3, tilt, eye, nod };
 }
 
 export class GestureDetector {
@@ -173,7 +182,7 @@ export class GestureDetector {
       if (this.calib.length < CALIBRATION_FRAMES) return out;
       const n = this.calib.length;
       const avg = (k: keyof Features) => this.calib.reduce((a, c) => a + c[k], 0) / n;
-      this.base = { x: avg("x"), y: avg("y"), tilt: avg("tilt"), eye: avg("eye") };
+      this.base = { x: avg("x"), y: avg("y"), tilt: avg("tilt"), eye: avg("eye"), nod: avg("nod") };
       this.calib = [];
       this.debug.calibrated = true;
     }
@@ -189,7 +198,8 @@ export class GestureDetector {
     const eye = (f.eye + b.eye) / 2;
     const tilt = f.tilt - b.tilt;
     const lean = (f.x - b.x) / eye;
-    const vert = (f.y - b.y) / eye;
+    // Up/down = moving the head up/down plus nodding it (tipping back or forward), so both styles work.
+    const vert = (f.y - b.y) / eye + NOD_WEIGHT * (f.nod - b.nod);
 
     // Vertical speed over the last ~120 ms.
     this.history.push({ t: s.t, vert, lean });
@@ -283,14 +293,15 @@ export class GestureDetector {
       h &&
       Math.abs(f.tilt - h.f.tilt) < 3 &&
       Math.abs(f.x - h.f.x) / eye < 0.08 &&
-      Math.abs(f.y - h.f.y) / eye < 0.08;
+      Math.abs(f.y - h.f.y) / eye < 0.08 &&
+      Math.abs(f.nod - h.f.nod) < 0.06;
     if (!steady) this.hold = { t: s.t, f };
     else if (
       s.t - h.t > HOLD_ADOPT_MS &&
       // With position control, holding a side lane is normal; only a stuck up/down rest is healed.
       ((!position && Math.abs(lateral) >= RELEASE) || Math.abs(vert) >= vertThr * RELEASE)
     ) {
-      this.base = position ? { ...b, y: f.y, eye: f.eye } : { ...f };
+      this.base = position ? { ...b, y: f.y, eye: f.eye, nod: f.nod } : { ...f };
       this.lateralLatch = "none";
       this.vertLatch = "none";
       this.lateralRelease = { t: -Infinity, from: "none" };
@@ -320,6 +331,7 @@ export class GestureDetector {
       }
       b.y += (f.y - b.y) * a;
       b.eye += (f.eye - b.eye) * a;
+      b.nod += (f.nod - b.nod) * a;
     }
 
     return out;

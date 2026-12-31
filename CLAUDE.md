@@ -78,6 +78,7 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 ## Head controls (from the brief)
 
 - Lanes: one lane per tilt (original). Position control (head position picks the lane) exists in `src/head/gestures.ts` (`position` setting) but is OFF: the owner tried it on 2026-12-31 and said it made steering worse. The lane-switch issue is to be solved later; don't turn it back on without asking.
+- Up/down = head moving up/down plus nodding (tipping back/forward). The nod is the nose's distance below the eye line (`nod` feature, `NOD_WEIGHT` in `src/head/gestures.ts`), so it ignores sideways tilt. Added 2026-12-31 because nods were being missed.
 - One move per gesture. Keyboard and swipe always work.
 - Guided calibration before the first run, with a practice of each move, and one-tap recalibrate.
 - Auto-pause if the face is lost or the tab is hidden, then 3-2-1 to resume.
@@ -88,8 +89,8 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 
 - Only music licensed for free use in games incl. commercial use, credited in CREDITS.md. No copyrighted songs, even if the owner asks for trending Instagram/film songs (explain kindly: those belong to labels; players can add their own copies with MY SONGS).
 - Built in: Kevin MacLeod tracks from incompetech.com (CC BY 4.0; its `pieces.json` gives licence and credit per track; the site allows automated downloads). Listed in `src/game3d/tracks.ts`, files in `public/music/` (96 kbps). ccMixter refuses automated downloads (403) and Free Music Archive's robots.txt blocks AI fetchers: don't use them.
-- Default: one track on a smooth loop. Each clean pass plays a hit on the beat. Energy rises with speed.
-- Mashup toggle (off by default, remembered in `nodrunner.mixMode`) next to the sound button and in the menu panel: every `MIX_EVERY` (8) clean passes, a beat-matched crossfade with a filter sweep, never a hard cut.
+- Mashup is ON by default (owner, 2026-12-31). With it off: one track on a smooth loop. Each clean pass plays a hit on the beat. Energy rises with speed.
+- Mashup toggle (on by default, remembered in `nodrunner.mashup`) next to the sound button and in the menu panel: every `MIX_EVERY` (8) clean passes, a beat-matched crossfade with a filter sweep, never a hard cut.
 - MY SONGS: the player's own files, saved on the device in IndexedDB (`src/game3d/songstore.ts`), never uploaded; once added, only they play. Tempo found by `src/game/bpm.ts`.
 - Keep the separate mute button (M key). Pause button and P/Esc open the pause menu.
 

@@ -4,7 +4,7 @@
 import { Music } from "./music";
 
 const STORE_MUTED = "nodrunner.muted";
-const STORE_MIX = "nodrunner.mixMode";
+const STORE_MIX = "nodrunner.mashup"; // new key so everyone starts with Mashup on
 
 type Wave = OscillatorType;
 
@@ -12,8 +12,8 @@ const hz = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
 
 export class Audio {
   muted = localStorage.getItem(STORE_MUTED) === "1";
-  /** Mix mode (off by default): a new track blends in every few clean passes. Remembered. */
-  mixMode = localStorage.getItem(STORE_MIX) === "1";
+  /** Mashup (on by default): a new track blends in every few clean passes. Remembered. */
+  mixMode = localStorage.getItem(STORE_MIX) !== "0"; // on unless the player turned it off
   music: Music | null = null;
   /** Called once the music engine exists (after the first tap or key). */
   onReady: (m: Music) => void = () => {};

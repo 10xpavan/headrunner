@@ -312,6 +312,8 @@ export class Game {
       el.addEventListener("pointerup", (e) => e.stopPropagation());
       el.addEventListener("click", (e) => {
         e.stopPropagation();
+        // Let go of keyboard focus, so pressing Enter or Space to play doesn't click this button again.
+        el.blur();
         fn();
       });
     };

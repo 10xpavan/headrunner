@@ -53,6 +53,7 @@ A free browser game you play with your head, built as an experiment and to reach
 | Slide | Quick move down | Down arrow | Swipe down |
 
 - Position control (head position picks the lane) was tried on 2026-12-31 and the owner asked to revert it: it made steering worse. Back to one lane per tilt. The lane-switch issue will be solved later.
+- Up/down count both moving the head up/down and nodding it (tipping back or forward), measured from how far the nose sits below the eye line (owner, 2026-12-31: up/down tilts weren't working well).
 - One move per gesture. Keyboard and swipe always work.
 - Guided calibration before the first run, with a practice of each move, and one-tap recalibrate.
 - Auto-pause if the face is lost or the tab is hidden, then 3-2-1 to resume.
@@ -65,10 +66,10 @@ A free browser game you play with your head, built as an experiment and to reach
 - The owner asked for trending Instagram / film songs (Bollywood, Tollywood, Tamil, Hollywood). Those are all copyrighted (owned by labels and studios), and Instagram's licence covers use inside Instagram only, so they can't be shipped in a public game. Rule: **only music licensed for free use in games, including commercial use, credited in CREDITS.md. No copyrighted songs.**
 - Built in: 18 upbeat tracks by Kevin MacLeod (incompetech.com, CC BY 4.0), including 3 Indian-style tracks (Vadodora, Naraina, Jalandhar). Files in `public/music/` (re-encoded to 96 kbps), list in `src/game3d/tracks.ts`. Loaded one at a time when needed.
 - **MY SONGS:** players can add songs from their own device (for example the trending songs they own). They are saved in the browser on that device (IndexedDB) and never uploaded. Once added, **only their songs play** (loop and Mashup). "Remove them" goes back to the built-in tracks.
-- **Default: one track on a smooth loop** (near the end it crossfades into its own start).
+- **Mashup is ON by default** (owner, 2026-12-31). With it off: one track on a smooth loop (near the end it crossfades into its own start).
 - Each clean wall pass plays a musical hit on the beat.
 - Music energy rises with speed (a filter opens up; the synth stand-in also speeds up).
-- **Mashup toggle** (off by default, remembered in `nodrunner.mixMode`): next to the sound button on the main screen (top-left corner, always there) and also in the menu panel (start, pause, game over). Every 8 clean passes (`MIX_EVERY` in `src/game3d/music.ts`) it blends into the next track: a 2-bar crossfade on a bar line with a filter sweep and a riser, beat-matched when the tempos are within 7%. No hard cuts.
+- **Mashup toggle** (on by default, remembered in `nodrunner.mashup`): next to the sound button on the main screen (top-left corner, always there) and also in the menu panel (start, pause, game over). Every 8 clean passes (`MIX_EVERY` in `src/game3d/music.ts`) it blends into the next track: a 2-bar crossfade on a bar line with a filter sweep and a riser, beat-matched when the tempos are within 7%. No hard cuts.
 - The mute button (and M key) is separate. A pause button (⏸, or P / Esc) sits in the same corner row.
 
 ## Engagement

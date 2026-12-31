@@ -7,6 +7,7 @@
 **Owner's updates (same day):**
 - Position control (head position picks the lane) was built, then reverted at the owner's request (it made steering worse). Back to one lane per tilt; the lane-switch issue is for later.
 - Music: the owner wanted trending Instagram/film songs; explained they are copyrighted. Built in now: 18 Kevin MacLeod tracks (CC BY 4.0, incl. 3 Indian-style). One track loops smoothly by default; beat-timed hit per clean pass; Mashup toggle next to the sound button (and in the menu panel), every `MIX_EVERY` = 8 clean passes; MY SONGS saves the player's own songs on the device and then plays only those. Fixed: Mix-mode songs over 135 BPM played at half speed. Checks in scripts/e2e-game.ts section 3c.
+- Later the same day: Mashup is now ON by default. Up/down now also count nods (tipping the head back or forward), since nods barely move the face and were being missed. Fixed: after clicking a button, Enter/Space to play clicked it again.
 - Tempo finding for players' own songs gets about 13 of 18 test tracks right with no hint (the built-in tracks use their listed tempos). A wrong guess only means a mashup into that song isn't beat-matched.
 - Note: the "stays smooth" browser check uses a software renderer, so it dips under 30 fps when the computer is busy (it read 26 to 45 on a loaded machine, music on or off).
 

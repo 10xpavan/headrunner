@@ -290,7 +290,10 @@ async function botStep(page: Page): Promise<string> {
   const mixBtn = page.locator("#hud .mashup");
   const songsBtn = page.locator("#hud .songsbtn");
   check(await mixBtn.isVisible(), "Mashup button is on the main screen, next to the sound button");
-  check((await mixBtn.textContent())!.includes("OFF"), "Mashup is off by default");
+  check((await mixBtn.textContent())!.includes("ON"), "Mashup is on by default");
+  await mixBtn.click(); // turn it off for the one-track check
+  await page.waitForTimeout(100);
+  check((await mixBtn.textContent())!.includes("OFF"), "Mashup can be turned off");
   check(await songsBtn.isVisible(), "MY SONGS button is on the main screen");
   const credit = await page.locator("#hud .songs small").textContent();
   check(/Kevin MacLeod/.test(credit ?? ""), "music credit is shown on the main screen", credit ?? "");
@@ -310,7 +313,7 @@ async function botStep(page: Page): Promise<string> {
     clearInterval(keep);
     return { playing: a.music.playing, extraMixes: a.music.mixes - before, track: a.music.decks.at(-1)?.track?.name };
   });
-  check(m0.playing && m0.extraMixes === 0, "without Mashup, one track keeps playing (no track changes)", JSON.stringify(m0));
+  check(m0.playing && m0.extraMixes === 0, "with Mashup off, one track keeps playing (no track changes)", JSON.stringify(m0));
   await page.keyboard.press("p");
   await page.waitForTimeout(200);
   check(await mixBtn.isVisible(), "Mashup button is there on the pause screen");
