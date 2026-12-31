@@ -1,4 +1,4 @@
-// Chiptune music and sound effects, synthesised in the browser (original, no audio files to download).
+// Calm synth music and sound effects, synthesised in the browser (original, no audio files to download).
 // Music speeds up with the run; a heartbeat fades in at high speed.
 
 const STORE_MUTED = "nodrunner.muted";
@@ -83,7 +83,7 @@ export class Audio {
   private schedule(): void {
     const c = this.ctx;
     if (!c || !this.playing || this.muted) return;
-    const bpm = 112 + this.intensity * 56; // rises with speed
+    const bpm = 96 + this.intensity * 40; // rises gently with speed
     const stepLen = 60 / bpm / 2; // eighth notes
     while (this.nextStepAt < c.currentTime + 0.15) {
       this.playStep(this.step, this.nextStepAt, stepLen);
@@ -107,15 +107,15 @@ export class Audio {
     // Bass on the beat.
     if (s % 2 === 0) this.tone(hz(chord[0]! - 12), t, len * 1.6, "triangle", 0.5, this.musicGain);
     // Arpeggio.
-    this.tone(hz(chord[ARP[s]!]! + 12), t, len * 0.8, "square", 0.12, this.musicGain);
+    this.tone(hz(chord[ARP[s]!]! + 12), t, len * 1.4, "triangle", 0.12, this.musicGain);
     // Lead melody comes in as the run gets faster.
     if (this.intensity > 0.25) {
       const n = LEAD[i % LEAD.length]!;
-      if (n > 0) this.tone(hz(n), t, len * 1.5, "square", 0.08 + this.intensity * 0.06, this.musicGain);
+      if (n > 0) this.tone(hz(n), t, len * 2, "sine", 0.07 + this.intensity * 0.05, this.musicGain);
     }
     // Hi-hat at higher speed, kick on beats.
-    if (this.intensity > 0.45 && s % 2 === 1) this.hit(t, 0.03, 0.08, 7000, this.musicGain);
-    if (s % 4 === 0) this.kick(t, 0.5);
+    if (this.intensity > 0.45 && s % 2 === 1) this.hit(t, 0.03, 0.04, 8000, this.musicGain);
+    if (s % 4 === 0) this.kick(t, 0.3);
   }
 
   // ---- building blocks
@@ -171,20 +171,20 @@ export class Audio {
     const t = this.now();
     if (t === null) return;
     const base = 72 + Math.min(combo, 12);
-    [0, 4, 7, 12].forEach((d, i) => this.tone(hz(base + d), t + i * 0.035, 0.18, "square", 0.16, this.sfxGain));
-    this.tone(hz(base + 24), t + 0.12, 0.3, "triangle", 0.12, this.sfxGain);
+    [0, 7, 12].forEach((d, i) => this.tone(hz(base + d), t + i * 0.05, 0.35, "sine", 0.18, this.sfxGain));
+    this.tone(hz(base + 19), t + 0.12, 0.5, "triangle", 0.07, this.sfxGain);
   }
 
   coin(): void {
     const t = this.now();
     if (t === null) return;
-    this.tone(hz(88), t, 0.05, "square", 0.1, this.sfxGain);
-    this.tone(hz(93), t + 0.05, 0.09, "square", 0.1, this.sfxGain);
+    this.tone(hz(88), t, 0.08, "sine", 0.1, this.sfxGain);
+    this.tone(hz(95), t + 0.05, 0.14, "sine", 0.08, this.sfxGain);
   }
 
   jump(): void {
     const t = this.now();
-    if (t !== null) this.tone(300, t, 0.16, "square", 0.12, this.sfxGain, 700);
+    if (t !== null) this.tone(300, t, 0.18, "sine", 0.14, this.sfxGain, 650);
   }
 
   slide(): void {
@@ -221,7 +221,7 @@ export class Audio {
     const t = this.now();
     if (t === null) return;
     this.hit(t, 0.6, 0.6, 3000, this.sfxGain, 80);
-    this.tone(160, t, 0.5, "square", 0.2, this.sfxGain, 40);
+    this.tone(160, t, 0.5, "triangle", 0.2, this.sfxGain, 40);
   }
 
   zone(): void {

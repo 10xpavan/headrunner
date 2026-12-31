@@ -190,6 +190,9 @@ async function botStep(page: Page): Promise<string> {
   await swipe(-80, 0);
   let s = await state(page);
   check(s.lane === -1, "swipe left changes lane", `lane ${s.lane}`);
+  await page.waitForTimeout(400);
+  const camX = await page.evaluate(() => (window as any).__game.scene().camera.position.x as number);
+  check(camX < -0.5, "the view slides left with the player", `camera x ${camX.toFixed(2)}`);
   await swipe(80, 0);
   await swipe(80, 0);
   s = await state(page);

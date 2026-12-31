@@ -33,7 +33,8 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 ## Tech choices
 
 - TypeScript, Vite (dev server and build), Three.js (3D game, replaces Phaser), Bun (package manager, scripts, tests).
-- Look: original blocky voxel style with crisp pixel textures (nearest-neighbour filtering). Never use Minecraft assets, characters or names.
+- Look (owner's update, 2026-12-31): **minimal, calm, simple and engaging**. Flat soft colours, no busy textures, thin glowing lines, gentle fog, clean light text, soft sounds. Simple blocky shapes are fine. Never use Minecraft assets, characters or names.
+- Camera follows the player's lane smoothly (the view moves left/right with them).
 - Head tracking: MediaPipe Face Landmarker (`@mediapipe/tasks-vision`), running in the browser. The model is in `public/models/`. The wasm files are copied into `public/mediapipe/` by `bun run copy-wasm` (runs on install and on dev and build).
 - `src/head/gestures.ts` holds the pure gesture logic (unit tested). `src/head/tracker.ts` handles the camera and MediaPipe. It tries the graphics card first and switches to the processor if detection is slow.
 - Head settings the owner likes: tilt for left/right, both sensitivities 1.0. Down needs less speed than up (people duck more gently).
@@ -48,7 +49,7 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 - Skip anything with no licence, non-commercial terms or GPL terms, and anything copied from real games (such as Mario).
 - Check each licence on its source page. List every item with its link and licence in `CREDITS.md`.
 - Don't run scripts from unknown repos.
-- Keep one consistent style (blocky voxel with crisp pixel textures) and keep downloads small.
+- Keep one consistent style (minimal, calm, flat colours) and keep downloads small.
 - UPDATE (the owner, 2026-12-31): the owner has choice paralysis. Do NOT show style options; Claude picks the assets and fetches them. the owner may later supply replacements to swap in.
 - Kenney and OpenGameArt block automated downloads; never work around that (no fake browser user agents). Use sources that allow automated fetching (GitHub releases and raw files, npm, Google Fonts), or generate original pixel textures and sounds in code.
 - If a file must be downloaded by the user, give the link and say exactly where to put it.

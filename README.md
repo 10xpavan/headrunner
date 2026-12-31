@@ -1,6 +1,6 @@
 # Headrunner (working title: Nod Runner)
 
-A free browser game you play **with your head**. Tilt your head to switch lanes, move it up quickly to jump and down quickly to slide, and dive through the openings in walls of blocks rushing at you down a tight, colourful voxel tunnel.
+A free browser game you play **with your head**. Tilt your head to switch lanes, move it up quickly to jump and down quickly to slide, and dive through the openings in walls of blocks rushing at you down a calm, minimal tunnel.
 
 No install, no sign-up, no controller: open a link, allow the camera, and play. Keyboard and touch swipes always work too.
 
@@ -15,7 +15,7 @@ No install, no sign-up, no controller: open a link, allow the camera, and play. 
 ## Roadmap
 
 1. ✅ Head controls, guided calibration and webcam window.
-2. ✅ 3D tunnel runner with keyboard and swipe (Three.js, voxel look): walls with one opening, glowing clean passes, combos, chiptune music, three zones. Being tested now.
+2. ✅ 3D tunnel runner with keyboard and swipe (Three.js, minimal calm look): walls with one opening, glowing clean passes, combos, soft synth music, three zones. Being tested now.
 3. Head controls in the game, auto-pause when your face is lost.
 4. Art, chiptune music, sound and effects.
 5. Missions, unlockable skins and trails, combos.
@@ -48,7 +48,7 @@ The browser tests use a fake webcam video of a face that tilts, leans, jumps and
 
 ## Built with
 
-TypeScript, Three.js, Vite, MediaPipe Tasks Vision and Bun. Pixel textures and chiptune sounds are made in code. Every third-party library and asset, with its licence, is listed in [CREDITS.md](CREDITS.md).
+TypeScript, Three.js, Vite, MediaPipe Tasks Vision and Bun. Visuals and sounds are made in code. Every third-party library and asset, with its licence, is listed in [CREDITS.md](CREDITS.md).
 
 ## Privacy and safety
 

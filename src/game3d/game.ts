@@ -7,9 +7,8 @@ import { Tutorial, type InputSource } from "../game/tutorial";
 import { Controls, type ControlEvent } from "../game/input";
 import type { Layout } from "../game/layout";
 import { fitCamera } from "./camera";
-import { makeTextures } from "./textures";
 import {
-  LANE, makeAstronaut, makeObjectFactory, makePlanet, makeStars, makeTrack, makeGateFactory, configureGate, setGateGlow,
+  LANE, makeAstronaut, makeObjectFactory, makeTrack, makeGateFactory, configureGate, setGateGlow,
   applyZone, Sparks, SpeedLines, MOVE_COLOR, type Astronaut, type Track, type GateModel,
 } from "./models";
 import { makeZones, ZONE_LENGTH, type Zone } from "./zones";
@@ -41,8 +40,7 @@ export class Game {
   private camBase = new THREE.Vector3();
   private hero: Astronaut;
   private track: Track;
-  private stars: THREE.Points;
-  private planets: THREE.Group[] = [];
+  private camX = 0; // the camera slides with your lane
   private make: (k: ObjKind) => THREE.Object3D;
   private pools = new Map<ObjKind, THREE.Object3D[]>();
   private live = new Map<number, { kind: ObjKind; obj: THREE.Object3D }>();
@@ -70,39 +68,27 @@ export class Game {
 
   constructor(private container: HTMLElement) {
     this.best = Number(localStorage.getItem(STORE_BEST) ?? 0) || 0;
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
 
     this.scene.background = new THREE.Color(SKY);
     this.scene.fog = new THREE.Fog(SKY, Z_FAR * 0.55, Z_FAR + 4);
-    this.scene.add(new THREE.HemisphereLight(0xd8d0ff, 0x3a2a80, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8088b0, 2.2));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.9);
     sun.position.set(3, 8, 6);
     this.scene.add(sun);
 
-    const tx = makeTextures();
-    this.track = makeTrack(tx, TRACK_LEN);
+    this.track = makeTrack(TRACK_LEN);
     this.scene.add(this.track.group);
-    this.hero = makeAstronaut(tx);
+    this.hero = makeAstronaut();
     this.scene.add(this.hero.root, this.hero.shadow);
-    this.make = makeObjectFactory(tx);
-    this.makeGate = makeGateFactory(tx);
+    this.make = makeObjectFactory();
+    this.makeGate = makeGateFactory();
     this.zones = makeZones();
     this.setZone(0, false);
     this.scene.add(this.sparks.mesh, this.speedLines.mesh);
-    this.stars = makeStars();
-    this.scene.add(this.stars);
-    const p1 = makePlanet(9, 0xff7ac8, true);
-    p1.position.set(-38, 22, -110);
-    const p2 = makePlanet(5, 0x5ef0c0);
-    p2.position.set(34, 16, -90);
-    this.planets.push(p1, p2);
-    // Sky is seen only through the tunnel windows: draw it last, so hidden parts cost nothing.
-    this.stars.renderOrder = 10;
-    for (const p of [p1, p2]) p.traverse((o) => (o.renderOrder = 10));
-    this.scene.add(p1, p2);
 
     this.buildHud();
     // M toggles sound (handled before the game controls, so it doesn't start a run).
@@ -129,23 +115,23 @@ export class Game {
   private buildHud(): void {
     const style = document.createElement("style");
     style.textContent = `
-      #hud{position:fixed;inset:0;pointer-events:none;font-family:ui-monospace,'Cascadia Mono','DejaVu Sans Mono',Menlo,monospace;color:#fff;
-        text-shadow:0 2px 0 #1a1150,2px 0 0 #1a1150,-2px 0 0 #1a1150,0 -2px 0 #1a1150;user-select:none}
-      #hud .score{position:absolute;font-weight:800}
-      #hud .coins{position:absolute;color:#ffd23f;font-weight:700}
-      #hud .best{position:absolute;color:#c8c4ff}
-      #hud .powers{position:absolute;color:#3ee0ff;font-weight:700}
-      #hud .prompt{position:absolute;transform:translate(-50%,-100%);text-align:center;font-weight:800;color:#ffd23f;
-        background:#1a1150cc;border:2px solid #ffd23f55;border-radius:12px;padding:8px 14px;max-width:90vw}
-      #hud .panel{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);text-align:center;background:#1a1150dd;
-        border:3px solid #7b6cff;border-radius:16px;padding:18px 26px;max-width:92vw;box-shadow:0 8px 0 #0d0830}
-      #hud .panel h1{margin:0 0 8px;font-size:clamp(30px,6vmin,56px);letter-spacing:2px;color:#ffd23f}
-      #hud .panel p{margin:4px 0;font-size:clamp(14px,2.4vmin,20px);white-space:pre-line}
-      #hud .combo{position:absolute;color:#7dffb0;font-weight:800}
-      #hud .mute{position:absolute;pointer-events:auto;cursor:pointer;background:#1a1150cc;color:#fff;border:2px solid #7b6cff;
-        border-radius:10px;font:inherit;padding:2px 8px}
+      #hud{position:fixed;inset:0;pointer-events:none;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#f4f3ff;
+        text-shadow:0 1px 6px #0006;user-select:none}
+      #hud .score{position:absolute;font-weight:300;letter-spacing:1px}
+      #hud .coins{position:absolute;color:#ffd36e;font-weight:400}
+      #hud .best{position:absolute;color:#f4f3ff99;font-weight:300}
+      #hud .powers{position:absolute;color:#7fe7ff;font-weight:400}
+      #hud .prompt{position:absolute;transform:translate(-50%,-100%);text-align:center;font-weight:400;color:#fff;
+        background:#0003;border-radius:999px;padding:8px 18px;max-width:90vw;backdrop-filter:blur(4px)}
+      #hud .panel{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);text-align:center;background:#ffffff12;
+        border:1px solid #ffffff2a;border-radius:20px;padding:22px 34px;max-width:92vw;backdrop-filter:blur(6px)}
+      #hud .panel h1{margin:0 0 10px;font-size:clamp(28px,5.5vmin,50px);letter-spacing:6px;font-weight:200;color:#fff}
+      #hud .panel p{margin:4px 0;font-size:clamp(14px,2.2vmin,18px);white-space:pre-line;font-weight:300;color:#f4f3ffcc}
+      #hud .combo{position:absolute;color:#9fe8c8;font-weight:400}
+      #hud .mute{position:absolute;pointer-events:auto;cursor:pointer;background:#ffffff14;color:#f4f3ffcc;border:1px solid #ffffff2a;
+        border-radius:999px;font:inherit;padding:3px 10px}
       #edgeglow{position:fixed;inset:0;pointer-events:none;opacity:0;will-change:opacity}
-      #hud .popup{position:absolute;transform:translate(-50%,-50%);font-weight:800;font-size:clamp(18px,3.5vmin,30px);
+      #hud .popup{position:absolute;transform:translate(-50%,-50%);font-weight:400;font-size:clamp(18px,3.5vmin,30px);
         animation:popup 1.1s ease-out forwards}
       @keyframes popup{0%{opacity:0;transform:translate(-50%,-30%) scale(.7)}15%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}
         100%{opacity:0;transform:translate(-50%,-150%) scale(1)}}
@@ -362,12 +348,12 @@ export class Game {
           g.glowT = 0;
           g.combo = e.combo;
           // Sparks stay with the runner (the wall itself rushes past the camera a moment later).
-          const n = REDUCED_MOTION ? 6 : 10 + Math.min(e.combo, 20) * 2;
+          const n = REDUCED_MOTION ? 4 : 6 + Math.min(e.combo, 20);
           this.sparks.burst(g.opening.x, g.opening.y0, g.opening.y1, -0.3, g.color, n);
         }
         const color = e.how === "jump" ? MOVE_COLOR.high : e.how === "slide" ? MOVE_COLOR.low : MOVE_COLOR.gap;
         this.edgeColor = `#${color.toString(16).padStart(6, "0")}`;
-        this.edgeGlow = Math.min(1, 0.55 + e.combo * 0.03);
+        this.edgeGlow = Math.min(0.6, 0.3 + e.combo * 0.02);
         // Painted once per pass (bigger with combos); each frame only fades its opacity, which is cheap.
         const inner = Math.max(30, 62 - Math.min(e.combo, 20));
         this.hud.glow!.style.background = `radial-gradient(ellipse at center, transparent ${inner}%, ${this.edgeColor}aa 88%, ${this.edgeColor} 100%)`;
@@ -423,7 +409,7 @@ export class Game {
     if (i === this.zoneIndex) return;
     this.zoneIndex = i;
     const z = this.zones[i]!;
-    applyZone(z, this.track);
+    applyZone(z);
     (this.scene.background as THREE.Color).setHex(z.sky);
     this.scene.fog!.color.setHex(z.sky);
     if (announce) {
@@ -477,23 +463,26 @@ export class Game {
     const w = this.world;
     const tr = this.track;
     // The tunnel scrolls by moving its textures and ring frames.
-    tr.floorMat.map!.offset.y = (w.distance / LANE) % 1;
-    tr.railTex.offset.x = -(w.distance % 1);
-    tr.wallMat.map!.offset.x = -((w.distance / 2) % 1);
-    tr.ceilMat.map!.offset.y = -((w.distance / 2) % 1);
     const m = new THREE.Matrix4();
     for (let i = 0; i < tr.rings.count; i++) {
       m.makeTranslation(0, 0, -(i * tr.ringGap - (w.distance % tr.ringGap)) + 9);
       tr.rings.setMatrixAt(i, m);
     }
+    const nd = tr.dashes.count / 2;
+    for (let i = 0; i < nd; i++) {
+      const z = -(i * tr.dashGap - (w.distance % tr.dashGap)) + 9;
+      for (const [j, x] of [[0, -1.5 * LANE], [1, 1.5 * LANE]] as const) {
+        m.makeTranslation(x, 0.003, z);
+        tr.dashes.setMatrixAt(i * 2 + j, m);
+      }
+    }
+    tr.dashes.instanceMatrix.needsUpdate = true;
     tr.rings.instanceMatrix.needsUpdate = true;
 
     // A new zone is a new tunnel.
     if (this.state === "playing") this.setZone(Math.floor(w.distance / ZONE_LENGTH) % this.zones.length, true);
 
     const speed = this.state === "playing" ? w.speed : 4;
-    this.stars.position.z = (this.stars.position.z + speed * dt * 0.15) % 40;
-    for (const p of this.planets) p.rotation.y += dt * 0.05;
 
     // Walls of blocks.
     const seenGates = new Set<number>();
@@ -547,7 +536,12 @@ export class Game {
     // Camera: field of view widens a little with speed; a near miss or crash gives one small, smooth bump.
     this.jolt = Math.max(0, this.jolt - dt * 3.5);
     const bump = Math.sin(this.jolt * Math.PI) * (REDUCED_MOTION ? 0.02 : 0.06);
-    this.camera.position.set(this.camBase.x + bump * this.joltDir, this.camBase.y - bump * 0.5, this.camBase.z);
+    // The view slides with your lane (smoothly), so moving left or right moves the camera too.
+    const targetX = this.state === "title" ? 0 : w.laneX * LANE * 0.9;
+    this.camX += (targetX - this.camX) * Math.min(1, dt * 9);
+    this.camera.position.set(this.camBase.x + this.camX + bump * this.joltDir, this.camBase.y - bump * 0.5, this.camBase.z);
+    // A gentle lean into the move.
+    this.camera.rotation.z = -(targetX - this.camX) * 0.05;
     const fov = this.baseFov + intensity * 6 + bump * 25;
     if (Math.abs(this.camera.fov - fov) > 0.01) {
       this.camera.fov = fov;

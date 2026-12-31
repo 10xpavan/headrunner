@@ -4,17 +4,14 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { ObjKind, OpeningKind } from "../game/world";
 import { CEIL } from "./camera";
-import type { Textures } from "./textures";
 import type { Zone } from "./zones";
 
 export const LANE = 3.2 / 3; // world units between lane centres
 export const TUNNEL_HALF = 1.75; // tunnel walls, either side
 
-function mat(tex: THREE.Texture, repeatX = 1, repeatY = 1, extra: Partial<THREE.MeshLambertMaterialParameters> = {}) {
-  const t = tex.clone();
-  t.needsUpdate = true;
-  t.repeat.set(repeatX, repeatY);
-  return new THREE.MeshLambertMaterial({ map: t, ...extra });
+/** A plain, flat colour (the minimal look). */
+function flat(color: number, extra: Partial<THREE.MeshLambertMaterialParameters> = {}) {
+  return new THREE.MeshLambertMaterial({ color, ...extra });
 }
 
 function box(w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
@@ -36,9 +33,9 @@ export interface Astronaut {
 }
 
 /** The blocky astronaut hero, seen from behind. About 1.15 tall. */
-export function makeAstronaut(tx: Textures): Astronaut {
-  const suit = mat(tx.suit);
-  const boot = mat(tx.boot);
+export function makeAstronaut(): Astronaut {
+  const suit = flat(0xf3f2fa);
+  const boot = flat(0xff9a7a);
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -57,10 +54,10 @@ export function makeAstronaut(tx: Textures): Astronaut {
   body.add(box(0.46, 0.06, 0.3, boot, 0, 0.43, 0)); // orange belt
   const armL = limb(-0.29, 0.76, 0.13, 0.34, false);
   const armR = limb(0.29, 0.76, 0.13, 0.34, false);
-  body.add(box(0.34, 0.32, 0.16, mat(tx.pack), 0, 0.62, 0.2)); // backpack (towards the camera)
-  body.add(box(0.4, 0.36, 0.38, mat(tx.helmet), 0, 0.98, 0)); // helmet
+  body.add(box(0.34, 0.32, 0.16, flat(0xc9cbe6), 0, 0.62, 0.2)); // backpack (towards the camera)
+  body.add(box(0.4, 0.36, 0.38, suit, 0, 0.98, 0)); // helmet
   body.add(box(0.06, 0.12, 0.06, boot, 0.12, 1.21, 0.08)); // antenna
-  body.add(box(0.09, 0.07, 0.09, new THREE.MeshBasicMaterial({ color: 0xff3fa4 }), 0.12, 1.3, 0.08)); // antenna light
+  body.add(box(0.09, 0.07, 0.09, new THREE.MeshBasicMaterial({ color: 0xffd27a }), 0.12, 1.3, 0.08)); // antenna light
 
   const bubble = new THREE.Mesh(
     new THREE.IcosahedronGeometry(0.85, 1),
@@ -88,23 +85,19 @@ export function makeAstronaut(tx: Textures): Astronaut {
 }
 
 /** Makes a fresh mesh for each pickup on the track (shared geometry and materials). Walls are drawn by makeGate. */
-export function makeObjectFactory(tx: Textures) {
+export function makeObjectFactory() {
+  const coinGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.06, 20).rotateX(Math.PI / 2);
   const m = {
-    coin: mat(tx.coin, 1, 1, { emissive: 0x553300 }),
-    coinEdge: new THREE.MeshLambertMaterial({ color: 0xe0a100, emissive: 0x332000 }),
-    shield: mat(tx.shield, 1, 1, { emissive: 0x0a3a44 }),
-    magnet: mat(tx.magnet, 1, 1, { emissive: 0x3a0808 }),
-    tip: new THREE.MeshLambertMaterial({ color: 0xe8ecff }),
+    coin: flat(0xffd36e, { emissive: 0x5a3a00 }),
+    shield: flat(0x7fe7ff, { emissive: 0x0c3a46 }),
+    magnet: flat(0xff8f8f, { emissive: 0x3a1010 }),
+    tip: flat(0xf3f2fa),
   };
   return (kind: ObjKind): THREE.Object3D => {
     const g = new THREE.Group();
     switch (kind) {
       case "coin": {
-        const c = new THREE.Group();
-        c.add(box(0.36, 0.36, 0.07, m.coin));
-        c.add(box(0.28, 0.44, 0.06, m.coinEdge));
-        c.add(box(0.44, 0.28, 0.06, m.coinEdge));
-        g.add(c);
+        g.add(new THREE.Mesh(coinGeo, m.coin));
         break;
       }
       case "shield":
@@ -122,40 +115,34 @@ export function makeObjectFactory(tx: Textures) {
   };
 }
 
-// ---------- Zone skins: materials whose textures change when you enter a new zone.
+// ---------- Zone colours: materials that change colour when you enter a new zone.
 
-type SkinKey = "floor" | "wall" | "ceiling" | "block";
-const skinned: { m: THREE.MeshLambertMaterial; key: SkinKey; rx: number; ry: number }[] = [];
+type SkinKey = "floor" | "wall" | "ceiling" | "block" | "ring" | "line";
+const skinned: { m: THREE.MeshLambertMaterial | THREE.MeshBasicMaterial; key: SkinKey }[] = [];
 
-function skinMat(key: SkinKey, rx: number, ry: number, extra: Partial<THREE.MeshLambertMaterialParameters> = {}) {
+function skinMat(key: SkinKey, extra: Partial<THREE.MeshLambertMaterialParameters> = {}) {
   const m = new THREE.MeshLambertMaterial(extra);
-  skinned.push({ m, key, rx, ry });
+  skinned.push({ m, key });
   return m;
 }
 
-/** Re-skin the tunnel and the walls of blocks for a zone. */
-export function applyZone(z: Zone, track: Track): void {
-  for (const s of skinned) {
-    s.m.map?.dispose();
-    const t = z[s.key].clone();
-    t.needsUpdate = true;
-    t.repeat.set(s.rx, s.ry);
-    s.m.map = t;
-    s.m.needsUpdate = true;
-  }
-  track.ringMat.color.setHex(z.ring);
-  track.ringMat.emissive.setHex(z.ringGlow);
+function skinGlow(key: SkinKey) {
+  const m = new THREE.MeshBasicMaterial();
+  skinned.push({ m, key });
+  return m;
+}
+
+/** Recolour the tunnel and the walls for a zone. */
+export function applyZone(z: Zone): void {
+  for (const s of skinned) s.m.color.setHex(z[s.key]);
 }
 
 export interface Track {
   group: THREE.Group;
-  floorMat: THREE.MeshLambertMaterial;
-  railTex: THREE.Texture;
-  wallMat: THREE.MeshLambertMaterial;
-  ceilMat: THREE.MeshLambertMaterial;
   rings: THREE.InstancedMesh;
-  ringMat: THREE.MeshLambertMaterial;
   ringGap: number;
+  dashes: THREE.InstancedMesh; // short marks on the floor that show your speed
+  dashGap: number;
 }
 
 /** A frame around the tunnel's cross-section: two posts and a top beam. */
@@ -165,39 +152,35 @@ export function frameGeometry(thick = 0.14, depth = 0.25): THREE.BufferGeometry 
   return mergeGeometries([post(-TUNNEL_HALF), post(TUNNEL_HALF), top])!;
 }
 
-/** The tunnel: tiled floor, glowing rails, walls with windows to space, a lit ceiling and ring frames. */
-export function makeTrack(tx: Textures, length: number): Track {
+/** The tunnel: plain floor, walls and ceiling, thin lane lines and thin glowing rings. */
+export function makeTrack(length: number): Track {
   const group = new THREE.Group();
   const zMid = -length / 2 + 9; // starts behind the camera, even on tall phone screens
-  const floorMat = skinMat("floor", 3, length / LANE);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(3.2, length), floorMat);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(TUNNEL_HALF * 2, length), skinMat("floor"));
   floor.rotation.x = -Math.PI / 2;
   floor.position.z = zMid;
   group.add(floor);
-  const gutter = new THREE.MeshLambertMaterial({ color: 0x24206a });
-  group.add(box(TUNNEL_HALF * 2, 0.1, length, gutter, 0, -0.06, zMid));
-  const railMat = mat(tx.rail, length, 1, { emissive: 0x0a4050 });
-  for (const x of [-1.66, 1.66]) group.add(box(0.14, 0.24, length, railMat, x, 0.12, zMid));
-
-  // Walls face inwards; transparent window pixels let the stars and planets show through.
-  const wallMat = skinMat("wall", length / 2, 1.5, { side: THREE.DoubleSide, alphaTest: 0.5 });
+  const line = skinGlow("line");
+  for (const x of [-LANE / 2, LANE / 2]) group.add(box(0.03, 0.005, length, line, x, 0.003, zMid));
+  const wallMat = skinMat("wall", { side: THREE.DoubleSide });
   for (const side of [-1, 1]) {
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(length, CEIL), wallMat);
     wall.rotation.y = side * Math.PI / 2;
     wall.position.set(side * TUNNEL_HALF, CEIL / 2, zMid);
     group.add(wall);
   }
-  const ceilMat = skinMat("ceiling", 2, length / 2, { side: THREE.DoubleSide, emissive: 0x150c40 });
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(TUNNEL_HALF * 2, length), ceilMat);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(TUNNEL_HALF * 2, length), skinMat("ceiling", { side: THREE.DoubleSide }));
   ceil.rotation.x = Math.PI / 2;
   ceil.position.set(0, CEIL, zMid);
   group.add(ceil);
 
-  const ringGap = 4;
-  const ringMat = new THREE.MeshLambertMaterial({ color: 0x8c7dff, emissive: 0x2a1880 });
-  const rings = new THREE.InstancedMesh(frameGeometry(0.12, 0.18), ringMat, Math.ceil(length / ringGap));
+  const ringGap = 5;
+  const rings = new THREE.InstancedMesh(frameGeometry(0.035, 0.035), skinGlow("ring"), Math.ceil(length / ringGap));
   group.add(rings);
-  return { group, floorMat, railTex: railMat.map!, wallMat, ceilMat, rings, ringMat, ringGap };
+  const dashGap = 2.5;
+  const dashes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.006, 0.5), skinGlow("line"), Math.ceil(length / dashGap) * 2);
+  group.add(dashes);
+  return { group, rings, ringGap, dashes, dashGap };
 }
 
 // ---------- Walls of blocks with one opening
@@ -206,10 +189,9 @@ export const HIGH_GAP_BOTTOM = 0.5; // jump: blocked below this
 export const HIGH_GAP_TOP = 2.3; // ...and above this
 export const LOW_GAP_TOP = 0.8; // slide: open below this
 const GATE_DEPTH = 0.5;
-const BLOCK = 0.53; // size of one block on the wall's texture
 
 /** Bright colour of each move, for the opening's outline and glow. */
-export const MOVE_COLOR: Record<OpeningKind, number> = { gap: 0x4aa8ff, high: 0xff9a1f, low: 0xff3fa4 };
+export const MOVE_COLOR: Record<OpeningKind, number> = { gap: 0x6fb6ff, high: 0xffb36b, low: 0xff7fb8 };
 
 export interface GateModel {
   group: THREE.Group;
@@ -243,13 +225,14 @@ function softGlowTexture(): THREE.Texture {
   return haloTex;
 }
 
-export function makeGateFactory(tx: Textures) {
-  const full = skinMat("block", 2, CEIL / BLOCK);
-  const topHigh = skinMat("block", 2, (CEIL - HIGH_GAP_TOP) / BLOCK);
-  const filler = skinMat("block", 0.3, CEIL / BLOCK);
-  const barrier = mat(tx.barrier, 2, 1);
-  const beam = mat(tx.beam, 2, 3);
-  const cellW = LANE - 0.02;
+export function makeGateFactory() {
+  // One soft colour for the whole wall; only the opening's outline carries the move's colour.
+  const full = skinMat("block");
+  const topHigh = full;
+  const filler = full;
+  const barrier = full;
+  const beam = full;
+  const cellW = LANE + 0.001; // cells meet seamlessly: one solid wall
   const unit = new THREE.BoxGeometry(1, 1, 1);
   return (): GateModel => {
     const group = new THREE.Group();
@@ -259,7 +242,7 @@ export function makeGateFactory(tx: Textures) {
       return c;
     });
     // Fill the strip between the outer lanes and the tunnel walls.
-    const fw = TUNNEL_HALF - 1.5 * LANE + 0.02;
+    const fw = TUNNEL_HALF - 1.5 * LANE + 0.01;
     for (const side of [-1, 1]) group.add(box(fw, CEIL, GATE_DEPTH, filler, side * (TUNNEL_HALF - fw / 2), CEIL / 2, 0));
     const highBottom = box(cellW, HIGH_GAP_BOTTOM, GATE_DEPTH, barrier, 0, HIGH_GAP_BOTTOM / 2, 0);
     const highTop = box(cellW, CEIL - HIGH_GAP_TOP, GATE_DEPTH, topHigh, 0, (CEIL + HIGH_GAP_TOP) / 2, 0);
@@ -309,7 +292,7 @@ export function configureGate(g: GateModel, open: number, kind: OpeningKind): vo
 export function setGateGlow(g: GateModel, glow: number, combo = 0): void {
   const { x, y0, y1 } = g.opening;
   const w = LANE - 0.02;
-  const t = 0.07 + glow * (0.06 + Math.min(combo, 20) * 0.006);
+  const t = 0.06 + glow * (0.04 + Math.min(combo, 20) * 0.004);
   const z = GATE_DEPTH / 2 + 0.03;
   const [left, right, bottom, top] = g.bars as [THREE.Mesh, THREE.Mesh, THREE.Mesh, THREE.Mesh];
   left.scale.set(t, y1 - y0 + t, 0.06);
@@ -322,12 +305,12 @@ export function setGateGlow(g: GateModel, glow: number, combo = 0): void {
   bottom.position.set(x, y0, z);
   bottom.visible = y0 > 0.01; // no bar on the floor
   // Dim: the move's colour at half strength. Lit: towards white-hot.
-  g.barMat.color.copy(g.color).multiplyScalar(0.55 + 0.45 * Math.min(1, glow * 2)).lerp(new THREE.Color(0xffffff), glow * 0.5);
+  g.barMat.color.copy(g.color).lerp(new THREE.Color(0xffffff), glow * 0.45);
   const size = 1.25 + glow * Math.min(combo, 20) * 0.06;
   g.halo.scale.set(w * size * 1.6, (y1 - y0) * size + 0.6, 1);
   g.halo.position.set(x, (y0 + y1) / 2, z + 0.02);
   g.haloMat.color.copy(g.color);
-  g.haloMat.opacity = glow * Math.min(1, 0.55 + combo * 0.03);
+  g.haloMat.opacity = glow * Math.min(0.8, 0.4 + combo * 0.02);
   g.halo.visible = g.haloMat.opacity > 0.005; // skip drawing it when unlit
 }
 
@@ -337,7 +320,7 @@ export class Sparks {
   private p: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; c: THREE.Color }[] = [];
   private m = new THREE.Matrix4();
   constructor(private max = 220) {
-    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), new THREE.MeshBasicMaterial({ color: 0xffffff }), max);
+    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: 0xffffff }), max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
@@ -404,7 +387,7 @@ export class SpeedLines {
     return { x, y, z, len: 1 + Math.random() * 2.5 };
   }
   update(dt: number, speed: number, strength: number): void {
-    this.mat.opacity = strength * 0.55;
+    this.mat.opacity = strength * 0.3;
     this.mesh.visible = strength > 0.01;
     this.items.forEach((q, i) => {
       q.z += speed * 1.6 * dt;
