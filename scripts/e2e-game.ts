@@ -2,6 +2,7 @@
 // A robot presses real keys, reading the game state to decide what to do.
 import { chromium, type Page } from "playwright";
 import { mkdirSync } from "node:fs";
+import { encodeGhost } from "../src/game/ghost";
 
 const BASE = process.env.BASE ?? "http://127.0.0.1:5173";
 const SHOTS = "test-results";
@@ -550,7 +551,41 @@ async function botStep(page: Page): Promise<string> {
   check(!!file && file.suggestedFilename() === "nod-runner-score.png", "Share makes a score card picture", file?.suggestedFilename() ?? "no download");
   const clip = await page.evaluate(() => navigator.clipboard.readText().catch(() => ""));
   check(/beat=\d+/.test(clip) && /by=TestPilot/.test(clip) && /daily=/.test(clip), "Share copies a \"beat my score\" link", clip);
+  check(/[?&]g=1/.test(clip), "the link carries your ghost so friends can race it");
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("nodrunner.dailyGhost") ?? "null"));
+  check(saved?.day === d.day && /^1/.test(saved?.g ?? ""), "your best daily run is kept as a ghost to race next time");
+  await page.waitForTimeout(1700);
+  await page.click('[data-x="daily"]');
+  await page.waitForTimeout(400);
+  check(await page.evaluate(() => !!(window as any).__game.scene().ghost), "playing the daily again races your own best ghost");
   check(errors.length === 0, "no browser errors (online)", errors.join(" | "));
+  await ctx.close();
+}
+
+// ---- 3g. Ghost race from a friend's link: their see-through ship flies their moves on the same course.
+{
+  const g = encodeGhost({ end: 60, moves: [{ d: 8, a: "left" }] });
+  const { page, ctx, errors } = await open(`/?tutorial=0&beat=500&by=Asha&gs=5&g=${g}`);
+  const btn = page.locator('[data-x="ghost"]');
+  check((await btn.isVisible()) && /ASHA/.test((await btn.textContent()) ?? ""), "a friend's link shows \"Race Asha's ghost\"");
+  await btn.click();
+  const r = await page.evaluate(async () => {
+    const s = (window as any).__game.scene();
+    const keep = setInterval(() => (s.world.shield = true), 30);
+    const out: Record<string, unknown> = { seed: s.world.seed, state: s.state };
+    while (s.world.distance < 14) await new Promise((r) => setTimeout(r, 50));
+    out.ghostLane = s.ghost?.lane;
+    out.visible = s.ghostShip.root.visible;
+    while (s.world.distance < 62 && s.world.alive) await new Promise((r) => setTimeout(r, 50));
+    out.passed = s.ghostPassed;
+    clearInterval(keep);
+    s.world.shield = false;
+    return out;
+  });
+  check(r.state === "playing" && r.seed === 5, "racing starts on your friend's course", JSON.stringify(r));
+  check(r.ghostLane === -1 && r.visible === true, "the ghost ship flies their moves", JSON.stringify(r));
+  check(r.passed === true, "flying past where their run ended beats the ghost");
+  check(errors.length === 0, "no browser errors (ghost)", errors.join(" | "));
   await ctx.close();
 }
 

@@ -501,6 +501,18 @@ export function makeObjectFactory() {
   };
 }
 
+/** A see-through copy of the ship for ghost races. */
+export function makeGhostShip(): { root: THREE.Group; mat: THREE.MeshBasicMaterial } {
+  const s = makeShip();
+  s.bubble.visible = s.magnetRing.visible = false;
+  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xc18bff).multiplyScalar(1.6), transparent: true, opacity: 0.5, depthWrite: false });
+  s.root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = mat;
+  });
+  s.root.visible = false;
+  return { root: s.root, mat };
+}
+
 // ---------- Effects
 
 /** Glowing particles: bursts on clean passes, and the engine trail. */

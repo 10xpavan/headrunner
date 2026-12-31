@@ -125,11 +125,14 @@ export class Online {
   // ---- sharing
 
   /** The "beat my score" link. */
-  link(score: number, daily?: string): string {
+  link(score: number, daily?: string, seed?: number, ghost?: string): string {
     const u = new URL(location.origin + import.meta.env.BASE_URL);
     u.searchParams.set("beat", String(score));
     if (this.nickname) u.searchParams.set("by", this.nickname);
     if (daily) u.searchParams.set("daily", daily);
+    else if (seed !== undefined) u.searchParams.set("gs", String(seed));
+    // The run's moves, so the friend can race your ghost on the same course.
+    if (ghost) u.searchParams.set("g", ghost);
     return u.toString();
   }
 
@@ -190,8 +193,8 @@ export class Online {
   }
 
   /** Share the card and link (phone share sheet), or download the card and copy the link. Returns what happened. */
-  async share(run: { score: number; distance: number; bestCombo: number; daily?: string }): Promise<string> {
-    const url = this.link(run.score, run.daily);
+  async share(run: { score: number; distance: number; bestCombo: number; daily?: string; seed?: number; ghost?: string }): Promise<string> {
+    const url = this.link(run.score, run.daily, run.seed, run.ghost);
     const msg = `I scored ${run.score.toLocaleString()} in Nod Runner, steering with my head! Can you beat me?`;
     const blob = await this.card(run);
     const file = new File([blob], "nod-runner-score.png", { type: "image/png" });

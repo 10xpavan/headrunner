@@ -124,6 +124,12 @@ export class World {
   private next: { open: number; kind: OpeningKind } = { open: 0, kind: "gap" };
   private nextPowerupDist = 260;
   private nextDroneDist = 320;
+  /**
+   * Where the course is being built: the distance at which the next wall comes into view. Spawning uses this
+   * rather than the live distance, so a seed always makes exactly the same course whatever the frame rate
+   * (needed for ghost races and a fair daily challenge).
+   */
+  private sd = 0;
   /** How many treasure drones were caught this run. */
   drones = 0;
   private startSpeed: number;
@@ -167,7 +173,7 @@ export class World {
       else if (kind === "low") made.push(this.spawn("beam", l, z));
     }
     const row = Math.round((this.distance + z) * 1000);
-    const golden = this.autoSpawn && this.distance > 150 && this.rng.chance(GOLDEN_CHANCE);
+    const golden = this.autoSpawn && this.sd > 150 && this.rng.chance(GOLDEN_CHANCE);
     this.gates.push(golden ? { row, open, kind, golden } : { row, open, kind });
     return made;
   }
@@ -415,15 +421,17 @@ export class World {
   private spawnAhead(): void {
     while (this.distance + Z_FAR >= this.nextRowZ) {
       const z = this.nextRowZ - this.distance;
+      this.sd = this.nextRowZ - Z_FAR;
       const cur = this.next;
       this.spawnGate(cur.open, cur.kind, z);
       this.next = this.pickNext(cur.open);
       const shift = Math.abs(this.next.open - cur.open);
-      const progress = Math.min(1, this.distance / 4000);
+      const progress = Math.min(1, this.sd / 4000);
       let seconds = 1.6 - 0.4 * progress + this.rng.range(0, 0.3);
       if (shift === 2) seconds += 0.3;
       if (shift > 0 && this.next.kind !== "gap") seconds += 0.15;
-      const gap = Math.max(10, this.speed / this.speedScale) * seconds;
+      const fullSpeed = this.startSpeed + (MAX_SPEED - this.startSpeed) * (1 - Math.exp(-this.sd / SPEED_DISTANCE));
+      const gap = Math.max(10, fullSpeed) * seconds;
       this.decorate(z, gap, this.next);
       this.nextRowZ += gap;
     }
@@ -431,7 +439,7 @@ export class World {
 
   private pickNext(prev: number): { open: number; kind: OpeningKind } {
     const r = this.rng;
-    const early = this.distance < 250;
+    const early = this.sd < 250;
     const roll = r.next();
     let open: number;
     if (roll < 0.3) open = prev; // straight ahead
@@ -447,15 +455,15 @@ export class World {
   private decorate(z: number, gap: number, next: { open: number; kind: OpeningKind }): void {
     const r = this.rng;
     const zNext = z + gap;
-    // Now and then a treasure drone (never two at once).
-    if (this.distance >= this.nextDroneDist && !this.drone) {
-      this.nextDroneDist = this.distance + r.range(500, 900);
+    // Now and then a treasure drone (500+ m apart, so never two at once).
+    if (this.sd >= this.nextDroneDist) {
+      this.nextDroneDist = this.sd + r.range(500, 900);
       const d = this.spawn("drone", next.open, DRONE_START_Z, 0);
       d.age = 0;
       return;
     }
-    if (this.distance >= this.nextPowerupDist) {
-      this.nextPowerupDist = this.distance + r.range(350, 650);
+    if (this.sd >= this.nextPowerupDist) {
+      this.nextPowerupDist = this.sd + r.range(350, 650);
       this.spawn(r.chance(0.5) ? "shield" : "magnet", next.open, z + gap * 0.5, 0);
       return;
     }

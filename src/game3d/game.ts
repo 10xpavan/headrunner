@@ -1,6 +1,7 @@
 // The 3D game: screens (title, countdown, play, pause, game over), the HUD, head controls, and drawing with Three.js.
 // Game rules live in ../game/world.ts; this file only shows them.
 
+import { GhostRecorder, GhostPlayer, decodeGhost, type GhostData } from "../game/ghost";
 import { loadRank, addPoints, pointsToNext, runPoints, rewardFor, rewardText, type RankState, type Reward } from "../game/rank";
 import { loadReveal, revealKey, shown, isNew, markSeen, newlyShown, type Feature, type RevealState } from "../game/reveal";
 import { Online } from "./online";
@@ -19,7 +20,7 @@ import { Controls, type ControlEvent } from "../game/input";
 import type { Layout } from "../game/layout";
 import { fitCamera } from "./camera";
 import {
-  LANE, SHIP_Y, SHIP_JUMP_Y, SHIP_SLIDE_Y, makeShip, makeObjectFactory, makeTrack, makeGateFactory, configureGate, setGateGlow,
+  LANE, SHIP_Y, SHIP_JUMP_Y, SHIP_SLIDE_Y, makeShip, makeGhostShip, makeObjectFactory, makeTrack, makeGateFactory, configureGate, setGateGlow,
   applyZone, Sparks, SpeedLines, MOVE_COLOR, type Ship, type Track, type GateModel,
 } from "./models";
 import { makeZones, ZONE_LENGTH, type Zone } from "./zones";
@@ -39,6 +40,8 @@ const STORE_SHOP = "nodrunner.shop";
 const STORE_MISSIONS = "nodrunner.missions";
 const STORE_BEST_DIST = "nodrunner.bestDistance";
 const STORE_RANK = "nodrunner.rank";
+const STORE_DAILY_GHOST = "nodrunner.dailyGhost";
+const GHOST_AHEAD = 1.6; // the ghost flies just in front of you so it's never hidden behind your ship
 const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const TRACK_LEN = Z_FAR + 19;
 const COUNTDOWN = 3;
@@ -99,6 +102,16 @@ export class Game {
   /** Pilot rank: points every run, a reward at each rank. */
   rank: RankState = loadRank(localStorage.getItem(STORE_RANK));
   private lastRunPoints = 0;
+  /** Ghost race: this run's moves are recorded; a friend's (or your best daily) ghost may fly alongside. */
+  private ghostRec = new GhostRecorder();
+  ghost: GhostPlayer | null = null;
+  private ghostName = "";
+  ghostPassed = false;
+  private ghostShip!: { root: THREE.Group; mat: THREE.MeshBasicMaterial };
+  private race: { seed: number; ghost: GhostData; name: string; daily?: string } | null = null;
+  private lastGhost = "";
+  /** A friend's ghost from a shared link (?gs=course&g=moves&by=name). */
+  private linkGhost: GhostData | null = null;
   run: RunStats = emptyRun();
   private runDone: Mission[] = []; // missions finished this run
   private missionCheckT = 0;
@@ -150,6 +163,9 @@ export class Game {
     this.track = makeTrack(TRACK_LEN);
     this.scene.add(this.track.group);
     this.ship = makeShip();
+    this.ghostShip = makeGhostShip();
+    this.scene.add(this.ghostShip.root);
+    this.linkGhost = decodeGhost(this.params.get("g"));
     this.applyLooks();
     this.bestFlag = this.makeBestFlag();
     this.scene.add(this.bestFlag);
@@ -344,7 +360,7 @@ export class Game {
         <button data-act="keys">⌨ Keyboard / touch</button>
         <button data-act="hangar">🚀 Hangar</button>
         <button data-act="recal" hidden>⟲ Redo head setup</button>
-      </div><div class="extras" hidden><button data-x="daily">📅 DAILY CHALLENGE</button><button data-x="board">🏆 LEADERBOARD</button><button data-x="share">📤 SHARE</button><small></small></div><div class="songs" hidden><button class="mashup2" title="Mashup: blend into a new song every few clean walls">🎧 MASHUP OFF</button><button class="songsbtn" title="Play your own songs (they stay on this device)">🎵 MY SONGS</button>
+      </div><div class="extras" hidden><button data-x="daily">📅 DAILY CHALLENGE</button><button data-x="board">🏆 LEADERBOARD</button><button data-x="share">📤 SHARE</button><button data-x="ghost" class="hot" hidden>👻 RACE</button><small></small></div><div class="songs" hidden><button class="mashup2" title="Mashup: blend into a new song every few clean walls">🎧 MASHUP OFF</button><button class="songsbtn" title="Play your own songs (they stay on this device)">🎵 MY SONGS</button>
         <input type="file" accept="audio/*" multiple hidden><small></small></div></div>`;
     document.body.appendChild(hud);
     for (const k of ["score", "coins", "combo", "best", "powers", "prompt", "panel", "mute", "pausebtn", "count"]) this.hud[k] = hud.querySelector(`.${k}`)!;
@@ -362,6 +378,7 @@ export class Game {
     this.hud.btnDaily = hud.querySelector('[data-x="daily"]')!;
     this.hud.btnBoard = hud.querySelector('[data-x="board"]')!;
     this.hud.btnShare = hud.querySelector('[data-x="share"]')!;
+    this.hud.btnGhost = hud.querySelector('[data-x="ghost"]')!;
     this.hud.extrasNote = hud.querySelector(".extras small")!;
     this.hud.songs = hud.querySelector(".songs")!;
     this.hud.mixNote = hud.querySelector(".songs small")!;
@@ -412,12 +429,28 @@ export class Game {
       this.online.show(this.dailyDay ? "day" : "week");
     });
     this.online.onClose = () => this.refreshPanel();
+    stop(this.hud.btnGhost!, () => {
+      const g = this.linkGhost;
+      if (!g) return;
+      this.audio.unlock();
+      const day = this.params.get("daily");
+      const okDay = day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null;
+      const seed = okDay ? dailySeed(okDay) : Number(this.params.get("gs")) || 1;
+      this.startRun({
+        seed,
+        ghost: g,
+        ghostName: this.friendName(),
+        daily: okDay === dayKey() ? okDay : undefined,
+        tutorial: false,
+        countdown: this.head.status === "ready",
+      });
+    });
     stop(this.hud.btnShare!, () => {
       const w = this.world;
       this.shareNote = "Making your score card…";
       this.updateExtras();
       void this.online
-        .share({ score: w.score, distance: w.distance, bestCombo: w.bestCombo, daily: this.dailyDay ?? undefined })
+        .share({ score: w.score, distance: w.distance, bestCombo: w.bestCombo, daily: this.dailyDay ?? undefined, seed: w.seed, ghost: this.lastGhost })
         .then((msg) => {
           this.shareNote = msg;
           this.updateExtras();
@@ -478,17 +511,23 @@ export class Game {
     if (markSeen(this.reveal, f)) this.saveReveal();
   }
 
+  private friendName(): string {
+    return (this.params.get("by") ?? "").slice(0, 16) || "A friend";
+  }
+
   private updateExtras(): void {
     const menu = (this.state === "title" || this.state === "dead") && !this.hud.panel!.hidden;
     this.hud.extras!.hidden = !menu;
     if (!menu) return;
     this.hud.btnShare!.hidden = this.state !== "dead";
+    this.hud.btnGhost!.hidden = !(this.state === "title" && this.linkGhost);
+    this.hud.btnGhost!.textContent = `👻 RACE ${this.friendName().toUpperCase()}'S GHOST`;
     this.label(this.hud.btnBoard!, "board", "🏆 LEADERBOARD");
     const beat = this.params.get("beat");
     this.hud.btnDaily!.classList.toggle("hot", !!this.params.get("daily") && this.state === "title");
     this.label(this.hud.btnDaily!, "daily", this.state === "dead" && this.dailyDay ? "📅 TRY THE DAILY AGAIN" : "📅 DAILY CHALLENGE");
     // Hide the whole row while nothing in it is unlocked (first visit).
-    if (this.hud.btnDaily!.hidden && this.hud.btnBoard!.hidden && this.hud.btnShare!.hidden && !this.params.get("beat")) this.hud.extras!.hidden = true;
+    if (this.hud.btnDaily!.hidden && this.hud.btnBoard!.hidden && this.hud.btnShare!.hidden && this.hud.btnGhost!.hidden && !this.params.get("beat")) this.hud.extras!.hidden = true;
     const lines: string[] = [];
     if (this.state === "title" && beat && /^\d+$/.test(beat)) {
       const by = (this.params.get("by") ?? "").slice(0, 16) || "A friend";
@@ -784,7 +823,16 @@ export class Game {
     );
   }
 
-  startRun(opts: { tutorial?: boolean; seed?: number; countdown?: boolean; daily?: string } = {}): void {
+  startRun(opts: { tutorial?: boolean; seed?: number; countdown?: boolean; daily?: string; ghost?: GhostData; ghostName?: string } = {}): void {
+    // Playing again after a ghost race races the same ghost again.
+    if (opts.ghost) this.race = { seed: opts.seed ?? 1, ghost: opts.ghost, name: opts.ghostName ?? "Ghost", daily: opts.daily };
+    else if (this.state === "dead" && this.race && !opts.daily) {
+      opts.seed = this.race.seed;
+      opts.ghost = this.race.ghost;
+      opts.ghostName = this.race.name;
+      opts.daily = this.race.daily;
+      opts.tutorial = false;
+    } else this.race = null;
     // Playing again after a daily challenge stays on the daily course (same day).
     const daily = opts.daily ?? (this.state === "dead" && this.dailyDay === dayKey() ? this.dailyDay : undefined);
     this.dailyDay = daily ?? null;
@@ -799,6 +847,22 @@ export class Game {
       opts.tutorial ?? (tutParam === "1" ? true : tutParam === "0" ? false : !localStorage.getItem(STORE_TUTORIAL));
     this.world = new World({ seed, autoSpawn: !wantTutorial, forgiving: wantTutorial });
     this.tutorial = wantTutorial ? new Tutorial(this.world) : null;
+    this.ghostRec = new GhostRecorder();
+    this.lastGhost = "";
+    this.ghostPassed = false;
+    let ghost = opts.ghost ?? null;
+    let ghostName = opts.ghostName ?? "";
+    if (!ghost && daily) {
+      // Daily challenge: race your own best run of the day.
+      const mine = this.loadDailyGhost();
+      if (mine && mine.day === daily) {
+        ghost = decodeGhost(mine.g);
+        ghostName = "Your best";
+      }
+    }
+    this.ghost = ghost && !wantTutorial ? new GhostPlayer(ghost) : null;
+    this.ghostName = ghostName;
+    if (this.ghost) setTimeout(() => this.popup(`👻 RACE: ${ghostName.toUpperCase()} · ${Math.floor(ghost!.end)} m`, "#b59bff", 0.4), 900);
     this.clearObjects();
     this.setZone(0, false);
     this.audio.unlock();
@@ -824,6 +888,15 @@ export class Game {
     }
   }
 
+  private loadDailyGhost(): { day: string; score: number; g: string } | null {
+    try {
+      const v = JSON.parse(localStorage.getItem(STORE_DAILY_GHOST) ?? "");
+      return typeof v?.day === "string" && typeof v?.g === "string" ? v : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** With head control, start in the lane your head is in. */
   private syncHeadLane(): void {
     if (this.head.status === "ready" && this.head.detector.settings.position) this.world.setLane(this.head.lane);
@@ -842,6 +915,14 @@ export class Game {
     this.audio.stopMusic();
     const score = this.world.score;
     this.lastPrevBest = this.best;
+    this.ghost = null;
+    this.ghostShip.root.visible = false;
+    if (!this.tutorial) {
+      this.lastGhost = this.ghostRec.encode(this.world.distance);
+      const mine = this.loadDailyGhost();
+      if (this.dailyDay && (!mine || mine.day !== this.dailyDay || score > mine.score))
+        localStorage.setItem(STORE_DAILY_GHOST, JSON.stringify({ day: this.dailyDay, score, g: this.lastGhost }));
+    }
     this.syncRun();
     this.completeMissions(this.missions.endRun(this.run));
     this.shop.gems += this.world.coins;
@@ -988,6 +1069,14 @@ export class Game {
     const w = this.world;
     if (this.state === "playing") {
       w.update(dt);
+      if (this.ghost) {
+        this.ghost.update(w.distance, dt);
+        if (!this.ghostPassed && this.ghost.done(w.distance)) {
+          this.ghostPassed = true;
+          this.popup(`YOU BEAT ${this.ghostName.toUpperCase()}'S GHOST!`, "#b59bff", 0.3);
+          this.audio.powerup();
+        }
+      }
       this.tutorial?.update(dt);
       if (this.tutorial?.finished) {
         localStorage.setItem(STORE_TUTORIAL, "1");
@@ -1107,12 +1196,15 @@ export class Game {
         break;
       case "jump":
         a.jump();
+        if (!this.tutorial) this.ghostRec.add(this.world.distance, "jump");
         break;
       case "slide":
         a.slide();
+        if (!this.tutorial) this.ghostRec.add(this.world.distance, "slide");
         break;
       case "lane":
         a.lane();
+        if (!this.tutorial) this.ghostRec.add(this.world.distance, e.dir < 0 ? "left" : "right");
         break;
     }
   }
@@ -1259,6 +1351,7 @@ export class Game {
     if (this.rainbow) this.trailColor = new THREE.Color().setHSL((t * 0.6) % 1, 1, 0.6).multiplyScalar(1.6);
 
     this.drawShip(dt, t);
+    this.drawGhost(dt, t);
     this.sparks.update(dt);
 
     // Camera: follows your lane, widens a little with speed; a near miss or crash gives one small, smooth bump.
@@ -1303,6 +1396,20 @@ export class Game {
       obj.getObjectByName("ring")!.rotation.x = t * 2.5;
       obj.visible = left > 1 || Math.floor(t * 8) % 2 === 0;
     }
+  }
+
+  private drawGhost(dt: number, t: number): void {
+    const gs = this.ghostShip;
+    const g = this.ghost;
+    const fade = this.ghostPassed ? Math.max(0, gs.mat.opacity - dt * 0.8) : 0.5;
+    gs.mat.opacity = fade;
+    gs.root.visible = !!g && (this.state === "playing" || this.state === "countdown" || this.state === "paused") && fade > 0.01;
+    if (!gs.root.visible || !g) return;
+    let y = SHIP_Y + g.jumpK * (SHIP_JUMP_Y - SHIP_Y);
+    if (g.slideT >= 0) y = SHIP_SLIDE_Y;
+    const prev = gs.root.position.y || SHIP_Y;
+    gs.root.position.set(g.laneX * LANE, g.jumpT >= 0 || g.slideT >= 0 ? y : prev + (y - prev) * Math.min(1, dt * 18), -GHOST_AHEAD - (this.ghostPassed ? (1 - fade / 0.5) * 6 : 0));
+    gs.root.rotation.z = (g.lane - g.laneX) * -0.9 + Math.sin(t * 4) * 0.03;
   }
 
   private drawShip(dt: number, t: number): void {
