@@ -8,7 +8,9 @@ The spec is `spec.md` (updated 2026-12-31 with Pavan's complete brief, which win
 - Don't ask technical questions. Choose sensibly and say what was chosen in one line.
 - When something needs the user (a password, a Cloudflare login, a payment, deleting something), explain it step by step in plain English.
 - Keep everything free (free tiers, free assets, no paid services). Never ask for a card or a paid plan.
-- Back up to the private GitHub repo (`gh` is signed in as 10xpavan). Push after each commit.
+- Back up to the PUBLIC GitHub repo https://github.com/10xpavan/headrunner (`gh` is signed in as 10xpavan). Push after each commit. Keep README.md up to date so visitors know what the project is.
+- The repo is public: never commit personal data (emails, real names beyond the GitHub username, paths, device details, error reports pasted by Pavan, keys or passwords). Commits use the GitHub noreply email (set in this repo's git config). Check `git log --format='%ae'` before pushing.
+- The old private repo `headrunner-old-private` holds history with Pavan's personal email. Keep it private; Pavan may delete it.
 - Errors must be visible on screen with a "Copy error report" button (`src/ui/errors.ts`). Every page calls `installErrorReporter()` first.
 
 ## Each stage

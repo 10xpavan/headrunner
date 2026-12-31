@@ -166,7 +166,7 @@ test("up/down sensitivity is separate from left/right", () => {
   expect(names(run(new GestureDetector({ vertSensitivity: 1.5 }), steps))).toEqual(["jump"]);
 });
 
-test("Pavan's missed slide (rebuilt from his real trace at 66.5-66.9 s) now counts", () => {
+test("Pavan's missed slide (rebuilt from a real trace at 66.5-66.9 s) now counts", () => {
     const d = new GestureDetector();
   // Trace samples at 66.5, 66.7, 66.8, 66.9 s: 0.04, 0.295, 0.42, 0.50 eye widths (frames: 6, 3, 3).
   const pts = [0.04, 0.295, 0.42, 0.5].map((v) => 0.45 + v * 0.12);

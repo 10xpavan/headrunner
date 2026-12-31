@@ -28,7 +28,7 @@ Decisions: left/right = tilting the head (lean stays as an option). Sensitivity 
 - An emulated graphics card can be slower than the processor (9 vs 22+ fps in headless Chrome). The tracker measures speed on the first 30 frames and switches to the processor if it's slow, then recentres.
 - Bug found and fixed: if the resting position was set slightly off-centre, one direction stopped working. The resting position now self-corrects for any steady pose below the trigger point.
 
-### Feedback round 1 (real laptop: HP Wide Vision HD camera, 20 fps, 21 ms on graphics card)
+### Feedback round 1 (real laptop webcam, 20 fps, 21 ms on graphics card)
 
 - Pavan: left/right is perfect at sensitivity 1.0 (tilt mode); up/down was too sensitive.
 - Report showed opposite moves in pairs about 0.5 s apart (left then right, slide then jump): the head swinging back past centre.
