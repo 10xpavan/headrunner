@@ -132,3 +132,36 @@ test("a held lean in tilt mode is not mistaken for anything", () => {
   const d = new GestureDetector({ mode: "tilt" });
   expect(run(d, [[1000, {}], [4000, { cx: 0.44 }], [1000, {}]])).toEqual([]);
 });
+
+test("swing-back past centre after a tilt is not read as the opposite move", () => {
+  const d = new GestureDetector({ mode: "tilt" });
+  // Tilt left, swing back overshooting to +15 degrees briefly (just past the 13 trigger), then settle.
+  const r = run(d, [[1000, {}], [300, { tilt: -20 }], [66, {}], [200, { tilt: 15 }], [800, {}]]);
+  expect(names(r)).toEqual(["left"]);
+});
+
+test("a deliberate quick left-then-right still works", () => {
+  const d = new GestureDetector({ mode: "tilt" });
+  const r = run(d, [[1000, {}], [300, { tilt: -20 }], [66, {}], [300, { tilt: 25 }], [800, {}]]);
+  expect(names(r)).toEqual(["left", "right"]);
+});
+
+test("swing-back up after a slide is not read as a jump", () => {
+  const d = new GestureDetector();
+  // Slide (down 0.04), back up overshooting by 0.03 (1.25x the jump trigger), then settle.
+  const r = run(d, [[1000, {}], [300, { cy: 0.49 }], [400, { cy: 0.42 }], [800, {}]]);
+  expect(names(r)).toEqual(["slide"]);
+});
+
+test("small head bobs no longer trigger jump or slide", () => {
+  const d = new GestureDetector();
+  // 0.022 = 0.18 eye widths: triggered with the old setting (0.16), not with the new one (0.22).
+  const r = run(d, [[1000, {}], [250, { cy: 0.428 }], [600, {}], [250, { cy: 0.472 }], [600, {}]]);
+  expect(r).toEqual([]);
+});
+
+test("up/down sensitivity is separate from left/right", () => {
+  const steps: [number, Pose][] = [[1000, {}], [250, { cy: 0.428 }], [600, {}]];
+  expect(run(new GestureDetector({ sensitivity: 2 }), steps)).toEqual([]);
+  expect(names(run(new GestureDetector({ vertSensitivity: 1.5 }), steps))).toEqual(["jump"]);
+});

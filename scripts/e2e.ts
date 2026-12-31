@@ -26,7 +26,10 @@ type Ev = { t: number; g: string; mode: string };
 
 async function headMoves(mode: "tilt" | "lean", expected: string[]) {
   const browser = await launch(true);
-  const ctx = await browser.newContext({ permissions: ["camera"], viewport: { width: 1280, height: 900 } });
+  const ctx = await browser.newContext({
+    permissions: ["camera", "clipboard-read", "clipboard-write"],
+    viewport: { width: 1280, height: 900 },
+  });
   const page = await ctx.newPage();
   const consoleErrors: string[] = [];
   // MediaPipe prints harmless "INFO:"/"W0000" start-up notes through console.error; ignore those.
@@ -53,6 +56,10 @@ async function headMoves(mode: "tilt" | "lean", expected: string[]) {
     };
   });
   await page.screenshot({ path: `${SHOTS}/headtest-${mode}.png` });
+  await page.click("#copy-report");
+  await page.waitForTimeout(300);
+  const report = await page.evaluate(() => navigator.clipboard.readText());
+  check(/trace/.test(report) && /lr=-?\d/.test(report) && /vertSensitivity/.test(report), `${mode}: test report includes settings and movement trace`);
   const seq = res.log.map((e) => e.g);
   console.log(`\n[${mode}] runs on ${res.runsOn}, ${res.fps} fps, ${res.ms}; status "${res.status}"`);
   console.log(`[${mode}] moves: ${res.log.map((e) => `${e.g}@${(e.t / 1000).toFixed(1)}`).join(", ")}`);

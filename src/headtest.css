@@ -39,7 +39,7 @@ button.ghost { background: transparent; margin-top: 14px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .settings { margin-top: 12px; display: grid; gap: 10px; }
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.label { color: var(--dim); min-width: 110px; }
+.label { color: var(--dim); min-width: 170px; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; background: transparent; }
 .seg button[aria-checked="true"] { background: var(--accent); color: #1a1400; }

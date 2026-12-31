@@ -17,19 +17,26 @@ export interface FaceSample {
 
 export interface GestureSettings {
   mode: LateralMode;
-  /** 0.5 (needs big moves) .. 2 (tiny moves). Scales all thresholds. */
+  /** 0.5 (needs big moves) .. 2 (tiny moves). Scales the left/right thresholds. */
   sensitivity: number;
+  /** Same scale, for jump and slide. */
+  vertSensitivity: number;
 }
 
-export const DEFAULT_SETTINGS: GestureSettings = { mode: "tilt", sensitivity: 1 };
+export const DEFAULT_SETTINGS: GestureSettings = { mode: "tilt", sensitivity: 1, vertSensitivity: 1 };
 
 // Base thresholds at sensitivity 1. Distances are in "eye widths" so they work at any distance from the camera.
 const TILT_DEG = 13;
 const LEAN = 0.3;
-const VERT = 0.16;
-const VERT_SPEED = 1.3; // eye widths per second
+// Up/down raised after first real-camera test (Pavan: up/down too sensitive at 0.16 / 1.3; left/right perfect).
+const VERT = 0.22;
+const VERT_SPEED = 1.7; // eye widths per second
 const RELEASE = 0.5; // must come back under this fraction of the threshold before the same gesture fires again
 const VERT_COOLDOWN_MS = 350;
+// After a move, the head often swings back past centre. For this long after returning,
+// the opposite move needs a bigger motion, so the swing-back is not read as a move.
+const BOUNCE_MS = 450;
+const BOUNCE_FACTOR = 1.6;
 const CALIBRATION_FRAMES = 8;
 const BASELINE_ADAPT_MS = 3000; // slowly follows the player's resting position when they are still
 
@@ -72,6 +79,8 @@ export class GestureDetector {
   private vertLatch: "none" | "up" | "down" = "none";
   private lastVertGestureT = -Infinity;
   private lastLateralGestureT = -Infinity;
+  private lateralRelease = { t: -Infinity, from: "none" as "none" | "left" | "right" };
+  private vertRelease = { t: -Infinity, from: "none" as "none" | "up" | "down" };
   private lastT = -Infinity;
   private history: { t: number; vert: number }[] = [];
   debug: GestureDebug = {
@@ -128,10 +137,11 @@ export class GestureDetector {
     const b = this.base;
 
     const k = Math.max(0.25, this.settings.sensitivity);
+    const kv = Math.max(0.25, this.settings.vertSensitivity ?? 1);
     const tiltThr = TILT_DEG / k;
     const leanThr = LEAN / k;
-    const vertThr = VERT / k;
-    const speedThr = VERT_SPEED / k;
+    const vertThr = VERT / kv;
+    const speedThr = VERT_SPEED / kv;
 
     const eye = (f.eye + b.eye) / 2;
     const tilt = f.tilt - b.tilt;
@@ -157,42 +167,44 @@ export class GestureDetector {
 
     // ---- Left / right: fire once when the threshold is crossed, then wait for a return towards rest.
     const lateral = this.settings.mode === "tilt" ? tilt / tiltThr : lean / leanThr; // 1 = threshold
+    const bouncing = s.t - this.lateralRelease.t < BOUNCE_MS;
+    const needLeft = bouncing && this.lateralRelease.from === "right" ? BOUNCE_FACTOR : 1;
+    const needRight = bouncing && this.lateralRelease.from === "left" ? BOUNCE_FACTOR : 1;
     if (this.lateralLatch === "none") {
-      if (lateral <= -1) {
+      if (lateral <= -needLeft) {
         out.push("left");
         this.lateralLatch = "left";
         this.lastLateralGestureT = s.t;
-      } else if (lateral >= 1) {
+      } else if (lateral >= needRight) {
         out.push("right");
         this.lateralLatch = "right";
         this.lastLateralGestureT = s.t;
       }
     } else if (Math.abs(lateral) < RELEASE) {
+      this.lateralRelease = { t: s.t, from: this.lateralLatch };
       this.lateralLatch = "none";
-    } else if (this.lateralLatch === "left" && lateral >= 1) {
-      out.push("right");
-      this.lateralLatch = "right";
-    } else if (this.lateralLatch === "right" && lateral <= -1) {
-      out.push("left");
-      this.lateralLatch = "left";
     }
 
     // ---- Jump / slide: a quick vertical move past the threshold. Must be mostly vertical, not a lean.
     const vertDominant = Math.abs(vert) > Math.abs(lean) * 0.8;
     const sinceVert = s.t - this.lastVertGestureT;
+    const vBouncing = s.t - this.vertRelease.t < BOUNCE_MS;
+    const needUp = vBouncing && this.vertRelease.from === "down" ? BOUNCE_FACTOR : 1;
+    const needDown = vBouncing && this.vertRelease.from === "up" ? BOUNCE_FACTOR : 1;
     if (this.vertLatch === "none") {
       if (sinceVert > VERT_COOLDOWN_MS && vertDominant) {
-        if (vert <= -vertThr && vertSpeed <= -speedThr) {
+        if (vert <= -vertThr * needUp && vertSpeed <= -speedThr) {
           out.push("jump");
           this.vertLatch = "up";
           this.lastVertGestureT = s.t;
-        } else if (vert >= vertThr && vertSpeed >= speedThr) {
+        } else if (vert >= vertThr * needDown && vertSpeed >= speedThr) {
           out.push("slide");
           this.vertLatch = "down";
           this.lastVertGestureT = s.t;
         }
       }
     } else if (Math.abs(vert) < vertThr * RELEASE) {
+      this.vertRelease = { t: s.t, from: this.vertLatch };
       this.vertLatch = "none";
     }
 

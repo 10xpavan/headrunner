@@ -19,6 +19,7 @@ const saved = (() => {
 const detector = new GestureDetector({
   mode: (params.get("mode") as LateralMode) ?? saved.mode ?? "tilt",
   sensitivity: Number(params.get("sens") ?? saved.sensitivity ?? 1),
+  vertSensitivity: Number(params.get("vsens") ?? saved.vertSensitivity ?? 1),
 });
 const tracker = new HeadTracker();
 
@@ -30,6 +31,8 @@ function saveSettings() {
 const counts: Record<Gesture, number> = { left: 0, right: 0, jump: 0, slide: 0 };
 const log: { t: number; g: Gesture; mode: LateralMode }[] = [];
 const startedAt = performance.now();
+const trace: string[] = [];
+let lastTraceT = 0;
 let fps = 0;
 let frames = 0;
 let fpsWindowStart = performance.now();
@@ -49,6 +52,7 @@ addReportInfo(() => ({
   fps: Math.round(fps),
   detectionMs: Number(avgMs.toFixed(1)),
   face: detector.debug,
+  trace: "time lr=left/right ud=up/down (1.00 = trigger point; negative = left/up). Last 15 s:\n" + trace.join("\n"),
 }));
 
 // ---- UI wiring
@@ -62,6 +66,8 @@ const startBtn = $<HTMLButtonElement>("#start");
 const recalBtn = $<HTMLButtonElement>("#recal");
 const sens = $<HTMLInputElement>("#sens");
 const sensOut = $<HTMLOutputElement>("#sens-out");
+const vsens = $<HTMLInputElement>("#vsens");
+const vsensOut = $<HTMLOutputElement>("#vsens-out");
 
 function renderMode() {
   document.querySelectorAll<HTMLButtonElement>(".seg button").forEach((b) => {
@@ -73,7 +79,14 @@ document.querySelectorAll<HTMLButtonElement>(".seg button").forEach((b) =>
   b.addEventListener("click", () => {
     detector.settings.mode = b.dataset.mode as LateralMode;
     saveSettings();
-    renderMode();
+    vsens.value = String(detector.settings.vertSensitivity);
+vsensOut.textContent = detector.settings.vertSensitivity.toFixed(1);
+vsens.addEventListener("input", () => {
+  detector.settings.vertSensitivity = Number(vsens.value);
+  vsensOut.textContent = detector.settings.vertSensitivity.toFixed(1);
+  saveSettings();
+});
+renderMode();
   }),
 );
 sens.value = String(detector.settings.sensitivity);
@@ -81,6 +94,13 @@ sensOut.textContent = detector.settings.sensitivity.toFixed(1);
 sens.addEventListener("input", () => {
   detector.settings.sensitivity = Number(sens.value);
   sensOut.textContent = detector.settings.sensitivity.toFixed(1);
+  saveSettings();
+});
+vsens.value = String(detector.settings.vertSensitivity);
+vsensOut.textContent = detector.settings.vertSensitivity.toFixed(1);
+vsens.addEventListener("input", () => {
+  detector.settings.vertSensitivity = Number(vsens.value);
+  vsensOut.textContent = detector.settings.vertSensitivity.toFixed(1);
   saveSettings();
 });
 renderMode();
@@ -183,7 +203,15 @@ tracker.onFrame = (f) => {
   lostSince = 0;
   faceSeen = true;
   $("#st-face").textContent = "found";
-  for (const g of detector.update(f.sample)) onGesture(g);
+  const fired = detector.update(f.sample);
+  for (const g of fired) onGesture(g);
+  if (now - lastTraceT >= 100 || fired.length) {
+    lastTraceT = now;
+    const d = detector.debug;
+    const lat = detector.settings.mode === "tilt" ? d.tilt / d.tiltThreshold : d.lean / d.leanThreshold;
+    trace.push(`${((now - startedAt) / 1000).toFixed(1)} lr=${lat.toFixed(2)} ud=${(d.vert / d.vertThreshold).toFixed(2)}${fired.length ? " <" + fired.join(",") : ""}`);
+    if (trace.length > 150) trace.shift();
+  }
 
   const d = detector.debug;
   if (!d.calibrated) setStatus("Hold still a moment…", "warn");
