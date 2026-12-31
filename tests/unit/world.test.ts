@@ -270,3 +270,53 @@ test("position control can jump straight from one side lane to the other", () =>
   w.setLane(5);
   expect(w.lane).toBe(1);
 });
+
+test("treasure drone: stay in its lane to catch it for gems; otherwise it escapes", () => {
+  // Caught: follow it.
+  let w = new World({ seed: 11 });
+  let caught = 0;
+  let away = 0;
+  for (let t = 0; t < 120 && w.alive; t += FRAME) {
+    const d = w.drone;
+    bot(w);
+    if (d && w.laneX === w.lane && d.lane !== w.lane && w.gates.every((g) => w.gateZ(g) > 6 || w.gateZ(g) < 0 || g.open === d.lane)) w.act(d.lane < w.lane ? "left" : "right");
+    w.update(FRAME);
+    for (const e of w.events) {
+      if (e.type === "drone") caught++;
+      if (e.type === "droneAway") away++;
+    }
+    w.events.length = 0;
+  }
+  expect(caught + away).toBeGreaterThan(0);
+  expect(w.drones).toBe(caught);
+  // Never chased: it always escapes after DRONE_TIME.
+  w = new World({ seed: 12, autoSpawn: false });
+  const d = w.spawn("drone", 1, 14, 0);
+  d.age = 0;
+  let escaped = false;
+  for (let t = 0; t < 7; t += FRAME) {
+    w.update(FRAME);
+    if (w.events.some((e) => e.type === "droneAway")) escaped = true;
+    w.events.length = 0;
+  }
+  expect(escaped).toBe(true);
+  expect(w.coins).toBe(0);
+});
+
+test("golden walls count double for the combo", () => {
+  let seen = false;
+  for (let seed = 1; seed <= 10 && !seen; seed++) {
+    const w = new World({ seed });
+    for (let t = 0; t < 200 && w.alive && !seen; t += FRAME) {
+      bot(w);
+      const before = w.combo;
+      w.update(FRAME);
+      for (const e of w.events) if (e.type === "cleared" && e.golden) {
+        expect(w.combo - before).toBe(2);
+        seen = true;
+      }
+      w.events.length = 0;
+    }
+  }
+  expect(seen).toBe(true);
+});

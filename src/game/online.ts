@@ -8,13 +8,15 @@ export interface RunReport {
   gates: number; // clean passes
   nearMisses: number;
   time: number; // seconds played
+  drones?: number; // treasure drones caught
   daily?: string; // "YYYY-MM-DD" when it was the daily challenge
 }
 
 // From src/game/world.ts. Kept here so the server needs nothing else.
 const MAX_SPEED = 24; // m/s
 const COIN_POINTS = 10;
-const MAX_GATE_POINTS = 50; // 10 x the top multiplier (x5)
+const MAX_GATE_POINTS = 100; // 10 x the top multiplier (x5), x2 for a golden wall
+const DRONE_POINTS = 100;
 const NEAR_MISS_POINTS = 50;
 const MAX_RUN_SECONDS = 2 * 60 * 60;
 
@@ -27,7 +29,9 @@ export function impossibleRun(r: RunReport): string | null {
   if (r.coins > r.distance / 1.2 + 5) return "more gems than the track has";
   if (r.gates > r.distance / 8 + 2) return "more walls than the track has";
   if (r.nearMisses > r.gates + 2) return "more near misses than walls";
-  const max = Math.floor(r.distance) + r.coins * COIN_POINTS + r.gates * MAX_GATE_POINTS + r.nearMisses * NEAR_MISS_POINTS;
+  const drones = r.drones ?? 0;
+  if (typeof drones !== "number" || !Number.isFinite(drones) || drones < 0 || drones > r.distance / 400 + 1) return "too many drones";
+  const max = Math.floor(r.distance) + r.coins * COIN_POINTS + r.gates * MAX_GATE_POINTS + r.nearMisses * NEAR_MISS_POINTS + drones * DRONE_POINTS;
   if (r.score > max) return "score too high for this run";
   if (r.score < Math.floor(r.distance)) return "score too low for this run";
   return null;

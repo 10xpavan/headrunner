@@ -4,7 +4,7 @@
 import { Rng } from "./rng";
 
 export type Action = "left" | "right" | "jump" | "slide";
-export type ObjKind = "barrier" | "beam" | "wall" | "coin" | "shield" | "magnet";
+export type ObjKind = "barrier" | "beam" | "wall" | "coin" | "shield" | "magnet" | "drone";
 
 export interface Obj {
   id: number;
@@ -15,6 +15,8 @@ export interface Obj {
   gone: boolean; // collected or destroyed
   /** Things spawned together at the same spot form one gate; this identifies it. */
   row: number;
+  /** Drone only: seconds since it appeared. */
+  age?: number;
   /** Coins only: being pulled by the magnet. */
   pulled?: boolean;
   x?: number; // pulled coins move freely
@@ -28,6 +30,8 @@ export interface Gate {
   row: number; // matches Obj.row of its blocks
   open: number; // lane of the opening
   kind: OpeningKind;
+  /** Rare golden wall: a clean pass counts double for the combo and points. */
+  golden?: boolean;
 }
 
 export type GameEvent =
@@ -35,7 +39,9 @@ export type GameEvent =
   | { type: "powerup"; kind: "shield" | "magnet" }
   | { type: "shieldUsed" }
   | { type: "nearMiss"; points: number }
-  | { type: "cleared"; row: number; how: "lane" | "jump" | "slide"; combo: number }
+  | { type: "cleared"; row: number; how: "lane" | "jump" | "slide"; combo: number; golden?: boolean }
+  | { type: "drone"; gems: number; points: number }
+  | { type: "droneAway" }
   | { type: "hit"; kind: ObjKind }
   | { type: "dead" }
   | { type: "lane"; dir: -1 | 1 }
@@ -47,6 +53,14 @@ export const JUMP_TIME = 0.62; // seconds
 export const JUMP_HEIGHT = 1.25;
 export const SLIDE_TIME = 0.62;
 export const LANE_SWITCH_TIME = 0.13;
+// Treasure drone ("Evanescent Opportunity"): appears now and then, flies ahead in the lane of the next opening,
+// and only gets closer while you stay in its lane. Catch it for gems, or after a few seconds it escapes.
+export const DRONE_GEMS = 10;
+export const DRONE_POINTS = 100;
+export const DRONE_TIME = 6; // seconds before it escapes
+const DRONE_START_Z = 14;
+const DRONE_CLOSE = 0.6; // fraction of your speed it closes at while you're in its lane
+const GOLDEN_CHANCE = 0.06;
 const BARRIER_CLEAR = 0.45; // must be this high to clear a barrier
 const START_SPEED = 9;
 const MAX_SPEED = 24;
@@ -109,6 +123,9 @@ export class World {
   private nextRowZ = 18; // distance travelled at which the next wall spawns
   private next: { open: number; kind: OpeningKind } = { open: 0, kind: "gap" };
   private nextPowerupDist = 260;
+  private nextDroneDist = 320;
+  /** How many treasure drones were caught this run. */
+  drones = 0;
   private startSpeed: number;
 
   constructor(opts: WorldOptions = {}) {
@@ -150,7 +167,8 @@ export class World {
       else if (kind === "low") made.push(this.spawn("beam", l, z));
     }
     const row = Math.round((this.distance + z) * 1000);
-    this.gates.push({ row, open, kind });
+    const golden = this.autoSpawn && this.distance > 150 && this.rng.chance(GOLDEN_CHANCE);
+    this.gates.push(golden ? { row, open, kind, golden } : { row, open, kind });
     return made;
   }
 
@@ -242,6 +260,10 @@ export class World {
     for (const o of this.objs) {
       if (o.gone) continue;
       const prevZ = o.z;
+      if (o.kind === "drone") {
+        this.updateDrone(o, dt, dz);
+        continue;
+      }
       o.z -= dz;
       // "crossed" catches things that pass the player between two frames, even on a slow frame.
       const crossed = prevZ > 0 && o.z <= 0;
@@ -254,6 +276,29 @@ export class World {
     if (this.gates.length && this.gateZ(this.gates[0]!) < -6) this.gates = this.gates.filter((g) => this.gateZ(g) > -6);
 
     if (this.autoSpawn) this.spawnAhead();
+  }
+
+  private updateDrone(o: Obj, dt: number, dz: number): void {
+    o.age = (o.age ?? 0) + dt;
+    // It hovers in the lane of the next opening ahead of it, so following it is also a safe path.
+    const ahead = this.gates.filter((g) => this.gateZ(g) > o.z - 0.5).sort((a, b) => this.gateZ(a) - this.gateZ(b))[0];
+    if (ahead) o.lane = ahead.open;
+    if (o.lane === this.playerLane()) o.z -= dz * DRONE_CLOSE;
+    if (o.z <= 0.7 && o.lane === this.playerLane()) {
+      o.gone = true;
+      this.drones++;
+      this.coins += DRONE_GEMS;
+      this.bonus += DRONE_POINTS;
+      this.events.push({ type: "drone", gems: DRONE_GEMS, points: DRONE_POINTS });
+    } else if (o.age >= DRONE_TIME) {
+      o.gone = true;
+      this.events.push({ type: "droneAway" });
+    }
+  }
+
+  /** The treasure drone on screen, if any. */
+  get drone(): Obj | undefined {
+    return this.objs.find((o) => o.kind === "drone" && !o.gone);
   }
 
   private playerLane(): number {
@@ -298,11 +343,12 @@ export class World {
   private clearRow(row: number, how: "lane" | "jump" | "slide"): void {
     if (this.clearedRows.has(row) || this.hitRows.has(row)) return;
     this.clearedRows.add(row);
-    this.combo++;
+    const golden = this.gates.find((g) => g.row === row)?.golden;
+    this.combo += golden ? 2 : 1;
     this.gatesCleared++;
     this.bestCombo = Math.max(this.bestCombo, this.combo);
-    this.bonus += GATE_POINTS * this.multiplier;
-    this.events.push({ type: "cleared", row, how, combo: this.combo });
+    this.bonus += GATE_POINTS * this.multiplier * (golden ? 2 : 1);
+    this.events.push(golden ? { type: "cleared", row, how, combo: this.combo, golden } : { type: "cleared", row, how, combo: this.combo });
     if (this.clearedRows.size > 200) this.clearedRows.clear();
   }
 
@@ -401,6 +447,13 @@ export class World {
   private decorate(z: number, gap: number, next: { open: number; kind: OpeningKind }): void {
     const r = this.rng;
     const zNext = z + gap;
+    // Now and then a treasure drone (never two at once).
+    if (this.distance >= this.nextDroneDist && !this.drone) {
+      this.nextDroneDist = this.distance + r.range(500, 900);
+      const d = this.spawn("drone", next.open, DRONE_START_Z, 0);
+      d.age = 0;
+      return;
+    }
     if (this.distance >= this.nextPowerupDist) {
       this.nextPowerupDist = this.distance + r.range(350, 650);
       this.spawn(r.chance(0.5) ? "shield" : "magnet", next.open, z + gap * 0.5, 0);

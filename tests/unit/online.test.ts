@@ -16,7 +16,7 @@ function bot(w: World) {
   if (g.kind === "low" && z < w.speed * 0.25 && !w.sliding) w.act("slide");
 }
 function report(w: World): RunReport {
-  return { name: "Bot", score: w.score, distance: w.distance, coins: w.coins, gates: w.gatesCleared, nearMisses: w.nearMisses, time: w.time };
+  return { name: "Bot", score: w.score, distance: w.distance, coins: w.coins, gates: w.gatesCleared, nearMisses: w.nearMisses, time: w.time, drones: w.drones };
 }
 
 test("real runs (robot, 10 tracks, up to 5 minutes) are never rejected", () => {

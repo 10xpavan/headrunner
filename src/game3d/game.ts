@@ -13,7 +13,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import "@fontsource/orbitron/700.css";
 import "@fontsource/orbitron/900.css";
-import { World, Z_FAR, JUMP_HEIGHT, type Obj, type ObjKind, type GameEvent, type Gate } from "../game/world";
+import { World, Z_FAR, JUMP_HEIGHT, DRONE_TIME, type Obj, type ObjKind, type GameEvent, type Gate } from "../game/world";
 import { Tutorial, type InputSource } from "../game/tutorial";
 import { Controls, type ControlEvent } from "../game/input";
 import type { Layout } from "../game/layout";
@@ -886,7 +886,7 @@ export class Game {
       this.updateExtras();
       return;
     }
-    const run = { name: this.online.nickname, score: w.score, distance: w.distance, coins: w.coins, gates: w.gatesCleared, nearMisses: w.nearMisses, time: w.time, daily: this.dailyDay ?? undefined };
+    const run = { name: this.online.nickname, score: w.score, distance: w.distance, coins: w.coins, gates: w.gatesCleared, nearMisses: w.nearMisses, time: w.time, drones: w.drones, daily: this.dailyDay ?? undefined };
     void this.online.submit(run).then((r) => {
       if (this.state !== "dead" || this.world !== w) return;
       if (r.ok && r.ranks) {
@@ -1055,6 +1055,7 @@ export class Game {
     const a = this.audio;
     switch (e.type) {
       case "cleared": {
+        if (e.golden) this.popup("GOLDEN WALL!  COMBO x2", "#ffd23f", 0.34);
         if (e.how === "jump") this.run.jumps++;
         if (e.how === "slide") this.run.slides++;
         const g = this.gates.get(e.row);
@@ -1082,6 +1083,14 @@ export class Game {
         break;
       case "coin":
         a.coin();
+        break;
+      case "drone":
+        this.popup(`TREASURE DRONE! +${e.gems} ◆`, "#ffd23f", 0.3);
+        this.sparks.burst(this.world.laneX * LANE, SHIP_Y, SHIP_Y + 0.8, -0.5, new THREE.Color(0xffd23f), REDUCED_MOTION ? 10 : 30);
+        a.powerup();
+        break;
+      case "droneAway":
+        this.popup("The drone got away…", "#cfe8ff", 0.3);
         break;
       case "powerup":
         this.popup(e.kind === "shield" ? "SHIELD!" : "MAGNET!", e.kind === "shield" ? "#6ff7ff" : "#ff8a8a", 0.3);
@@ -1146,7 +1155,7 @@ export class Game {
     let g = this.gates.get(gate.row);
     if (!g) {
       g = this.gatePool.pop() ?? this.makeGate();
-      configureGate(g, gate.open, gate.kind);
+      configureGate(g, gate.open, gate.kind, !!gate.golden);
       g.group.visible = true;
       if (!g.group.parent) this.scene.add(g.group);
       this.gates.set(gate.row, g);
@@ -1281,6 +1290,18 @@ export class Game {
     if (o.kind === "shield" || o.kind === "magnet") {
       obj.position.y = SHIP_Y + Math.sin(t * 3 + o.id) * 0.08;
       obj.rotation.y = t * 1.5;
+    }
+    if (o.kind === "drone") {
+      // Glide smoothly between lanes, bob and spin; flicker a little in its last second before it escapes.
+      const prev = obj.userData.x ?? x;
+      const nx = prev + (x - prev) * 0.12;
+      obj.userData.x = nx;
+      const left = DRONE_TIME - (o.age ?? 0);
+      obj.position.set(nx, SHIP_Y + 0.35 + Math.sin(t * 4) * 0.1, -o.z);
+      obj.rotation.z = Math.sin(t * 3) * 0.2;
+      obj.getObjectByName("core")!.rotation.y = t * 4;
+      obj.getObjectByName("ring")!.rotation.x = t * 2.5;
+      obj.visible = left > 1 || Math.floor(t * 8) % 2 === 0;
     }
   }
 

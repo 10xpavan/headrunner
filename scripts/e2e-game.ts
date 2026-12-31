@@ -347,6 +347,40 @@ async function botStep(page: Page): Promise<string> {
   await ctx.close();
 }
 
+// ---- 3f. Treasure drone: stay in its lane to catch it for gems.
+{
+  const { page, ctx, errors } = await open("/?seed=9&tutorial=0");
+  await page.keyboard.press("Enter");
+  const r = await page.evaluate(async () => {
+    const g = (window as any).__game.scene();
+    const w = g.world;
+    await new Promise((r) => setTimeout(r, 500));
+    const before = w.coins;
+    const d = w.spawn("drone", w.lane, 12, 0);
+    d.age = 0;
+    // Follow it (and keep a shield on so walls don't end the run).
+    const follow = setInterval(() => {
+      w.shield = true;
+      const dr = w.drone;
+      if (dr) {
+        w.lane = dr.lane;
+        w.laneX = dr.lane;
+      }
+    }, 16);
+    let seen = false;
+    for (let i = 0; i < 60 && w.drones === 0; i++) {
+      if (w.drone && g.live.get(w.drone.id)?.obj.visible) seen = true;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    clearInterval(follow);
+    return { caught: w.drones, gems: w.coins - before, seen };
+  });
+  check(r.seen, "the treasure drone appears on the track");
+  check(r.caught === 1 && r.gems >= 10, "staying in its lane catches the drone for gems", JSON.stringify(r));
+  check(errors.length === 0, "no browser errors (drone)", errors.join(" | "));
+  await ctx.close();
+}
+
 // ---- 3c. Music: one free track on a smooth loop by default; Mashup toggle next to the sound button (remembered);
 //      the player's own songs are saved on the device and then played instead.
 {

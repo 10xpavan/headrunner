@@ -151,6 +151,7 @@ export interface GateModel {
   opening: { x: number; y0: number; y1: number };
   glowT: number; // seconds since it lit up (-1 = not lit)
   combo: number;
+  golden: boolean; // rare golden wall: gold outline and a soft gold shimmer
 }
 
 let softTex: THREE.Texture | null = null;
@@ -276,13 +277,16 @@ export function makeGateFactory() {
     group.add(halo);
     return {
       group, cells, highBottom, highTop, lowTop, bars, barMat, arrow, arrowMat, halo, haloMat,
-      color: new THREE.Color(), kind: "gap", opening: { x: 0, y0: 0, y1: CEIL }, glowT: -1, combo: 0,
+      color: new THREE.Color(), kind: "gap", opening: { x: 0, y0: 0, y1: CEIL }, glowT: -1, combo: 0, golden: false,
     };
   };
 }
 
 /** Set a gate model up for a wall with its opening at `open` of the given kind. */
-export function configureGate(g: GateModel, open: number, kind: OpeningKind): void {
+export const GOLD = 0xffc21f;
+
+export function configureGate(g: GateModel, open: number, kind: OpeningKind, golden = false): void {
+  g.golden = golden;
   const x = open * LANE;
   g.kind = kind;
   g.cells.forEach((c, i) => (c.visible = i - 1 !== open));
@@ -292,7 +296,7 @@ export function configureGate(g: GateModel, open: number, kind: OpeningKind): vo
   const y0 = kind === "high" ? HIGH_GAP_BOTTOM : 0;
   const y1 = kind === "high" ? HIGH_GAP_TOP : kind === "low" ? LOW_GAP_TOP : CEIL - 0.02;
   g.opening = { x, y0, y1 };
-  g.color.setHex(MOVE_COLOR[kind]);
+  g.color.setHex(golden ? GOLD : MOVE_COLOR[kind]);
   // A big arrow on the blocked part of the opening's lane says which way to go: up (jump) or down (slide).
   g.arrow.visible = kind !== "gap";
   g.arrow.rotation.z = kind === "low" ? Math.PI : 0;
@@ -325,7 +329,7 @@ export function setGateGlow(g: GateModel, glow: number, combo = 0): void {
   g.halo.scale.set(w * size * 1.7, (y1 - y0) * size + 0.8, 1);
   g.halo.position.set(x, (y0 + y1) / 2, z + 0.02);
   g.haloMat.color.copy(g.color);
-  g.haloMat.opacity = glow * Math.min(1, 0.6 + combo * 0.03);
+  g.haloMat.opacity = Math.max(g.golden ? 0.35 : 0, glow * Math.min(1, 0.6 + combo * 0.03));
   g.halo.visible = g.haloMat.opacity > 0.005;
 }
 
@@ -472,6 +476,24 @@ export function makeObjectFactory() {
           tip.position.set(x, 0.06, 0);
           g.add(tip);
         }
+        break;
+      }
+      case "drone": {
+        // Treasure drone: a bright gold core with glowing wings and a spinning ring.
+        const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), new THREE.MeshPhongMaterial({ color: 0xffd23f, emissive: 0xc08000, shininess: 140, flatShading: true }));
+        core.name = "core";
+        g.add(core);
+        const wingMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe066).multiplyScalar(1.8) });
+        for (const sx of [-1, 1]) {
+          const wing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.16), wingMat);
+          wing.position.x = sx * 0.34;
+          wing.rotation.z = sx * 0.25;
+          g.add(wing);
+        }
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.02, 6, 40), wingMat);
+        ring.name = "ring";
+        g.add(ring);
+        g.scale.setScalar(1.35);
         break;
       }
     }
