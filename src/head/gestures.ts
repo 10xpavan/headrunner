@@ -37,6 +37,13 @@ const VERT_COOLDOWN_MS = 350;
 // the opposite move needs a bigger motion, so the swing-back is not read as a move.
 const BOUNCE_MS = 450;
 const BOUNCE_FACTOR = 1.6;
+// Down (slide) only, after Pavan's test: the bar crossed the line but slides were missed, because people
+// slow down as they reach the bottom of a duck, so the speed was low by the time the line was crossed.
+// A slide counts if the head was moving fast at any point in the last 300 ms, and the line is 10% easier.
+// Pavan's real ducks peaked at ~1.3 eye widths/s versus 1.7 needed, so down needs 0.65x the speed (slouching is ~0.1).
+const DOWN_SENS_BOOST = 1.1;
+const DOWN_SPEED_FACTOR = 0.65;
+const DOWN_SPEED_WINDOW_MS = 300;
 const CALIBRATION_FRAMES = 8;
 const BASELINE_ADAPT_MS = 3000; // slowly follows the player's resting position when they are still
 
@@ -83,6 +90,7 @@ export class GestureDetector {
   private vertRelease = { t: -Infinity, from: "none" as "none" | "up" | "down" };
   private lastT = -Infinity;
   private history: { t: number; vert: number }[] = [];
+  private speeds: { t: number; v: number }[] = [];
   debug: GestureDebug = {
     tracking: false,
     calibrated: false,
@@ -106,6 +114,7 @@ export class GestureDetector {
     this.lateralLatch = "none";
     this.vertLatch = "none";
     this.history = [];
+    this.speeds = [];
     this.debug.calibrated = false;
   }
 
@@ -115,6 +124,7 @@ export class GestureDetector {
     this.lateralLatch = "none";
     this.vertLatch = "none";
     this.history = [];
+    this.speeds = [];
   }
 
   /** Feed one frame. Returns the gestures that fired on this frame (usually none). */
@@ -154,6 +164,9 @@ export class GestureDetector {
     const h0 = this.history[0]!;
     const span = s.t - h0.t;
     const vertSpeed = span > 0 ? ((vert - h0.vert) / span) * 1000 : 0;
+    this.speeds.push({ t: s.t, v: vertSpeed });
+    while (this.speeds.length > 1 && s.t - this.speeds[0]!.t > DOWN_SPEED_WINDOW_MS) this.speeds.shift();
+    const peakDownSpeed = this.speeds.reduce((m, e) => Math.max(m, e.v), 0);
 
     Object.assign(this.debug, {
       tilt,
@@ -197,7 +210,7 @@ export class GestureDetector {
           out.push("jump");
           this.vertLatch = "up";
           this.lastVertGestureT = s.t;
-        } else if (vert >= vertThr * needDown && vertSpeed >= speedThr) {
+        } else if (vert >= (vertThr / DOWN_SENS_BOOST) * needDown && peakDownSpeed >= speedThr * DOWN_SPEED_FACTOR) {
           out.push("slide");
           this.vertLatch = "down";
           this.lastVertGestureT = s.t;

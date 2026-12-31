@@ -26,6 +26,11 @@ Decisions: left/right = tilting the head (lean stays as an option). Sensitivity 
 - Report showed opposite moves in pairs about 0.5 s apart (left then right, slide then jump): the head swinging back past centre.
 - Changes: up/down trigger raised (0.16 to 0.22 eye widths, speed 1.3 to 1.7); separate up/down sensitivity slider; for 0.45 s after a move ends, the opposite move needs 1.6x the motion; test report now includes a 15 s movement trace.
 
+### Feedback round 3: slides sometimes missed
+
+- Pavan saw the bar cross the down line without counting. Cause: a slide needed both position and speed at the same moment, and ducks slow down at the bottom. Their real ducks peaked at ~1.3 eye widths/s versus 1.7 needed.
+- Fix (down only, up unchanged): peak speed over the last 300 ms counts; down speed needs 0.65x; down line 10% easier. Pavan asked not to be asked to retest this.
+
 ### Feedback round 2
 
 - Felt fine. The trace showed swing-back damping working (blocked a -1.21 left at 64.5s right after a right).

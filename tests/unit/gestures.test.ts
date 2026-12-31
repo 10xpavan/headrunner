@@ -165,3 +165,39 @@ test("up/down sensitivity is separate from left/right", () => {
   expect(run(new GestureDetector({ sensitivity: 2 }), steps)).toEqual([]);
   expect(names(run(new GestureDetector({ vertSensitivity: 1.5 }), steps))).toEqual(["jump"]);
 });
+
+test("Pavan's missed slide (rebuilt from his real trace at 66.5-66.9 s) now counts", () => {
+    const d = new GestureDetector();
+  // Trace samples at 66.5, 66.7, 66.8, 66.9 s: 0.04, 0.295, 0.42, 0.50 eye widths (frames: 6, 3, 3).
+  const pts = [0.04, 0.295, 0.42, 0.5].map((v) => 0.45 + v * 0.12);
+  const frames = [6, 3, 3];
+  const r: Gesture[] = [];
+  let t = 0;
+  for (; t < 1000; t += 33) r.push(...d.update(face(t)));
+  for (let i = 0; i < 3; i++)
+    for (let k = 0; k < frames[i]!; k++, t += 33)
+      r.push(...d.update(face(t, 0.5, pts[i]! + ((pts[i + 1]! - pts[i]!) * k) / frames[i]!)));
+  for (const end = t + 500; t < end; t += 33) r.push(...d.update(face(t, 0.5, pts[3]!)));
+  expect(r).toEqual(["slide"]);
+});
+
+test("the same gentle move upwards is still not a jump (up unchanged)", () => {
+  const d = new GestureDetector();
+  // Trace samples at 66.5, 66.7, 66.8, 66.9 s: 0.04, 0.295, 0.42, 0.50 eye widths (frames: 6, 3, 3).
+  const pts = [0.04, 0.295, 0.42, 0.5].map((v) => 0.45 - v * 0.12);
+  const frames = [6, 3, 3];
+  const r: Gesture[] = [];
+  let t = 0;
+  for (; t < 1000; t += 33) r.push(...d.update(face(t)));
+  for (let i = 0; i < 3; i++)
+    for (let k = 0; k < frames[i]!; k++, t += 33)
+      r.push(...d.update(face(t, 0.5, pts[i]! + ((pts[i + 1]! - pts[i]!) * k) / frames[i]!)));
+  for (const end = t + 500; t < end; t += 33) r.push(...d.update(face(t, 0.5, pts[3]!)));
+  expect(r).toEqual([]);
+});
+
+test("down is 10% easier than up", () => {
+  // 0.025 = 0.208 eye widths: past the down line (0.22 / 1.1 = 0.2), short of the up line (0.22).
+  expect(names(run(new GestureDetector(), [[1000, {}], [250, { cy: 0.475 }], [800, {}]]))).toEqual(["slide"]);
+  expect(run(new GestureDetector(), [[1000, {}], [250, { cy: 0.425 }], [800, {}]])).toEqual([]);
+});
