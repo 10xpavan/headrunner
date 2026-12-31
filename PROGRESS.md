@@ -1,5 +1,13 @@
 # Progress
 
+## Complete brief received (2026-12-31)
+
+Pavan's complete brief replaced the spec (now `spec.md`). Main changes: Three.js replaces Phaser, voxel look, a new build order, engagement features, and a private GitHub backup.
+
+Mapping of work already done to the new build order:
+- New stage 1 (head controls, calibration, webcam window): gesture detection and the test page are done. Still to do: guided calibration with a practice of each move, one-tap recalibrate, and the webcam window component (mirrored, face marker, arrows, hide or smaller, face-lost warning).
+- New stage 2 (game with keyboard and swipe): rules, tutorial, input and layout are done (`src/game/`) and engine independent. The Phaser drawing (`scene.ts`) must be replaced with Three.js.
+
 ## Current state (2026-12-31)
 
 **Stage 1: head controls test page. DONE, approved by Pavan ("pretty good, feels fine").**

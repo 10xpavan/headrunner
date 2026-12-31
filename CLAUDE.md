@@ -1,52 +1,56 @@
 # Nod Runner: rules and plan for Claude
 
-The spec is `Nod Runner version 1 spec.md`. Progress and how to resume are in `PROGRESS.md`. Read both at the start of a session.
+The spec is `spec.md` (updated 2026-12-31 with Pavan's complete brief, which wins over anything older). Progress and how to resume are in `PROGRESS.md`. Read both at the start of a session.
 
 ## Who the user is and how to work
 
 - The user (Pavan) does not code or debug. Claude writes, runs, tests and fixes everything.
 - Don't ask technical questions. Choose sensibly and say what was chosen in one line.
 - When something needs the user (a password, a Cloudflare login, a payment, deleting something), explain it step by step in plain English.
-- Keep everything free (free tiers, free assets, no paid services).
+- Keep everything free (free tiers, free assets, no paid services). Never ask for a card or a paid plan.
+- Back up to the private GitHub repo (`gh` is signed in as 10xpavan). Push after each commit.
 - Errors must be visible on screen with a "Copy error report" button (`src/ui/errors.ts`). Every page calls `installErrorReporter()` first.
 
 ## Each stage
 
 1. Build it.
 2. Test it: unit tests (`bun run test`), typecheck (`bun run typecheck`), build (`bun run build`) and headless browser tests (`bun run e2e`, needs the dev server running). Fix all failures before showing the user.
-3. Commit to git.
+3. Commit to git and push to GitHub.
 4. Start the dev server (`bun run dev`, at http://127.0.0.1:5173), give the user the link and a plain-English list of exactly what to try.
 5. Update `PROGRESS.md`, then wait for the user's feedback before starting the next stage.
 
 ## Build order (from the spec)
 
-1. Head controls test page. (`/headtest.html`)
-2. Game with keyboard and touch.
-3. Head controls connected to the game, with the webcam preview (see below).
+1. Head controls, calibration and webcam window.
+2. Game with keyboard and swipe (Three.js).
+3. Connect head controls and auto-pause.
 4. Art, sound and effects.
-5. Put it online (Cloudflare free plan) and get friends to try it.
-6. Leaderboard (Cloudflare Workers + D1) and score sharing.
+5. Missions, unlocks and combos.
+6. Put online (Cloudflare free plan), then leaderboard, daily challenge and sharing.
 
 ## Tech choices
 
-- TypeScript, Vite (dev server and build), Phaser (game, from stage 2), Bun (package manager, scripts, tests).
+- TypeScript, Vite (dev server and build), Three.js (3D game, replaces Phaser), Bun (package manager, scripts, tests).
+- Look: original blocky voxel style with crisp pixel textures (nearest-neighbour filtering). Never use Minecraft assets, characters or names.
 - Head tracking: MediaPipe Face Landmarker (`@mediapipe/tasks-vision`), running in the browser. The model is in `public/models/`. The wasm files are copied into `public/mediapipe/` by `bun run copy-wasm` (runs on install and on dev and build).
 - `src/head/gestures.ts` holds the pure gesture logic (unit tested). `src/head/tracker.ts` handles the camera and MediaPipe. It tries the graphics card first and switches to the processor if detection is slow.
+- Head settings Pavan likes: tilt for left/right, both sensitivities 1.0. Down needs less speed than up (people duck more gently).
+- `src/game/world.ts` holds the game rules with no drawing (unit tested, including a robot that must survive random tracks). Keep rules separate from drawing.
 - Coordinates are mirrored, so "left" is always the player's left.
 - Headless tests use a fake webcam video made by `scripts/make-test-video.ts` from MediaPipe's public test photo (in `tests/fixtures/`, gitignored, never shipped).
 
 ## Free assets and libraries (user's rules)
 
-- Use free community resources instead of building everything from scratch: well-maintained open-source libraries, GitHub examples, and free art, fonts and sounds (Kenney, OpenGameArt, itch.io). Prefer these to code-drawn art wherever a good free asset exists.
+- Use free community resources (Kenney, OpenGameArt, GitHub) instead of building everything from scratch: well-maintained open-source libraries, GitHub examples, and free art, fonts and sounds (Kenney, OpenGameArt, itch.io). Prefer these to code-drawn art wherever a good free asset exists.
 - Licences: prefer CC0. CC-BY, MIT and Apache are fine with credit.
 - Skip anything with no licence, non-commercial terms or GPL terms, and anything copied from real games (such as Mario).
 - Check each licence on its source page. List every item with its link and licence in `CREDITS.md`.
 - Don't run scripts from unknown repos.
-- Keep one consistent pixel style and keep downloads small.
+- Keep one consistent style (blocky voxel with crisp pixel textures) and keep downloads small.
 - Before adding art, show the user 2 or 3 style options with previews and let them choose.
 - If a file must be downloaded by the user, give the link and say exactly where to put it.
 
-## Webcam preview in the game (user's requirements, stage 3)
+## Webcam window (user's requirements; built in stage 1, shown in the game from stage 3)
 
 - Show the player's webcam feed in a small window in one corner during the game.
 - Mirror it, so moving left looks like moving left.
@@ -56,6 +60,14 @@ The spec is `Nod Runner version 1 spec.md`. Progress and how to resume are in `P
 - The player can hide it or make it smaller.
 - The video stays on the device. Never record or upload it.
 - Keep the game smooth with the preview on.
+
+## Head controls (from the brief)
+
+- One move per gesture. Keyboard and swipe always work.
+- Guided calibration before the first run, with a practice of each move, and one-tap recalibrate.
+- Auto-pause if the face is lost or the tab is hidden, then 3-2-1 to resume.
+- Hands-free start and restart that can't trigger by accident.
+- Must work with glasses and in dim light; tell Pavan how to test that.
 
 ## Privacy and safety (from the spec)
 
