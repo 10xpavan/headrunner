@@ -15,6 +15,8 @@
 - One colour per action: orange barrier = jump, magenta beam = slide, blue wall = change lane.
 - Already in: squash and stretch, light screen shake, popups, "only X short" on game over.
 
+**Core gameplay changed (owner's update):** the run is now a closed blocky tunnel. Walls of blocks each have one opening (side gap, high gap to jump, low gap to slide, sometimes straight ahead). Clean passes glow (opening outline, screen edges, block sparks) with a chime; combos raise a multiplier (x1 to x5) and make the glow bigger. Low close camera, speed lines, field of view widens with speed, small smooth jolt on near misses. Code-synthesised chiptune music (tempo rises with speed), heartbeat above 60% speed, sound effects, mute button and M key (`src/game3d/audio.ts`). Three zone tunnels every 800 m: space station, asteroid belt, candy planet (`src/game3d/zones.ts`).
+
 **Asset decision:** the owner has choice paralysis, so Claude picks the assets (no style previews). Kenney and OpenGameArt block automated fetching, so textures are generated in code and sounds will come from open-source chiptune libraries.
 
 **Browser tests:** `bun run e2e` builds, serves the built copy on port 4173, and runs both suites. The head test suite has step timestamps and a watchdog; one test (head moves after the camera-blocked test) stalls in the full suite only, under investigation.

@@ -66,6 +66,20 @@ export function makeTextures() {
       if (x >= 5 && x <= 10 && y >= 5 && y <= 10) return x === 5 || y === 5 ? "#0b1d5c" : "#7ff0ff";
       return pick(r, ["#3b7bff", "#3b7bff", "#4a86ff", "#3372f0"]);
     }),
+    // Tunnel wall: violet panels with a window (transparent pixels show space behind).
+    tunnelWall: pixelTexture((x, y, r) => {
+      if (x >= 4 && x <= 11 && y >= 5 && y <= 10) return "rgba(0,0,0,0)";
+      if ((x === 3 || x === 12) && y >= 4 && y <= 11) return "#ffd1ea";
+      if ((y === 4 || y === 11) && x >= 3 && x <= 12) return "#ffd1ea";
+      if (y === 0 || y === 15) return "#3ee0ff";
+      return pick(r, ["#5a3fd0", "#5a3fd0", "#6247d8", "#5238c4"]);
+    }),
+    // Tunnel ceiling: panels with a strip of lights.
+    ceiling: pixelTexture((x, y, r) => {
+      if (x >= 6 && x <= 9) return y % 4 === 0 ? "#ffffff" : "#bff6ff";
+      if (x === 0 || x === 15) return "#2a1f78";
+      return pick(r, ["#3b2c9e", "#3b2c9e", "#4232a8", "#352792"]);
+    }),
     coin: pixelTexture((x, y) => {
       const d = Math.hypot(x - 7.5, y - 7.5);
       if (d > 7.6) return "#c98a00";

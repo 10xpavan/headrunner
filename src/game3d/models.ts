@@ -1,10 +1,14 @@
 // Blocky voxel models built from boxes with pixel textures.
 
 import * as THREE from "three";
-import type { ObjKind } from "../game/world";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import type { ObjKind, OpeningKind } from "../game/world";
+import { CEIL } from "./camera";
 import type { Textures } from "./textures";
+import type { Zone } from "./zones";
 
 export const LANE = 3.2 / 3; // world units between lane centres
+export const TUNNEL_HALF = 1.75; // tunnel walls, either side
 
 function mat(tex: THREE.Texture, repeatX = 1, repeatY = 1, extra: Partial<THREE.MeshLambertMaterialParameters> = {}) {
   const t = tex.clone();
@@ -83,13 +87,9 @@ export function makeAstronaut(tx: Textures): Astronaut {
   return { root, body, legL, legR, armL, armR, bubble, magnetRing, shadow };
 }
 
-/** Makes a fresh mesh for each kind of thing on the track (shared geometry and materials). */
+/** Makes a fresh mesh for each pickup on the track (shared geometry and materials). Walls are drawn by makeGate. */
 export function makeObjectFactory(tx: Textures) {
   const m = {
-    barrier: mat(tx.barrier, 3, 1),
-    beam: mat(tx.beam, 3, 1),
-    post: new THREE.MeshLambertMaterial({ color: 0xc9ceff }),
-    wall: mat(tx.wall, 1, 2),
     coin: mat(tx.coin, 1, 1, { emissive: 0x553300 }),
     coinEdge: new THREE.MeshLambertMaterial({ color: 0xe0a100, emissive: 0x332000 }),
     shield: mat(tx.shield, 1, 1, { emissive: 0x0a3a44 }),
@@ -99,17 +99,6 @@ export function makeObjectFactory(tx: Textures) {
   return (kind: ObjKind): THREE.Object3D => {
     const g = new THREE.Group();
     switch (kind) {
-      case "barrier": // low: jump over it (orange)
-        g.add(box(0.94, 0.48, 0.3, m.barrier, 0, 0.24, 0));
-        break;
-      case "beam": // high: slide under it (magenta)
-        g.add(box(0.08, 1.3, 0.08, m.post, -0.47, 0.65, 0));
-        g.add(box(0.08, 1.3, 0.08, m.post, 0.47, 0.65, 0));
-        g.add(box(1.0, 0.46, 0.3, m.beam, 0, 1.03, 0));
-        break;
-      case "wall": // tall: change lane (blue)
-        g.add(box(0.96, 1.7, 0.6, m.wall, 0, 0.85, -0.3));
-        break;
       case "coin": {
         const c = new THREE.Group();
         c.add(box(0.36, 0.36, 0.07, m.coin));
@@ -133,43 +122,303 @@ export function makeObjectFactory(tx: Textures) {
   };
 }
 
-export interface Track {
-  group: THREE.Group;
-  floorTex: THREE.Texture;
-  railTex: THREE.Texture;
-  pylons: THREE.InstancedMesh;
-  pylonGap: number;
+// ---------- Zone skins: materials whose textures change when you enter a new zone.
+
+type SkinKey = "floor" | "wall" | "ceiling" | "block";
+const skinned: { m: THREE.MeshLambertMaterial; key: SkinKey; rx: number; ry: number }[] = [];
+
+function skinMat(key: SkinKey, rx: number, ry: number, extra: Partial<THREE.MeshLambertMaterialParameters> = {}) {
+  const m = new THREE.MeshLambertMaterial(extra);
+  skinned.push({ m, key, rx, ry });
+  return m;
 }
 
-/** The station walkway: tiled floor, glowing rails and pylons along both sides. */
+/** Re-skin the tunnel and the walls of blocks for a zone. */
+export function applyZone(z: Zone, track: Track): void {
+  for (const s of skinned) {
+    s.m.map?.dispose();
+    const t = z[s.key].clone();
+    t.needsUpdate = true;
+    t.repeat.set(s.rx, s.ry);
+    s.m.map = t;
+    s.m.needsUpdate = true;
+  }
+  track.ringMat.color.setHex(z.ring);
+  track.ringMat.emissive.setHex(z.ringGlow);
+}
+
+export interface Track {
+  group: THREE.Group;
+  floorMat: THREE.MeshLambertMaterial;
+  railTex: THREE.Texture;
+  wallMat: THREE.MeshLambertMaterial;
+  ceilMat: THREE.MeshLambertMaterial;
+  rings: THREE.InstancedMesh;
+  ringMat: THREE.MeshLambertMaterial;
+  ringGap: number;
+}
+
+/** A frame around the tunnel's cross-section: two posts and a top beam. */
+export function frameGeometry(thick = 0.14, depth = 0.25): THREE.BufferGeometry {
+  const post = (x: number) => new THREE.BoxGeometry(thick, CEIL, depth).translate(x, CEIL / 2, 0);
+  const top = new THREE.BoxGeometry(TUNNEL_HALF * 2 + thick, thick, depth).translate(0, CEIL, 0);
+  return mergeGeometries([post(-TUNNEL_HALF), post(TUNNEL_HALF), top])!;
+}
+
+/** The tunnel: tiled floor, glowing rails, walls with windows to space, a lit ceiling and ring frames. */
 export function makeTrack(tx: Textures, length: number): Track {
   const group = new THREE.Group();
-  const floorMat = mat(tx.floor, 3, length / LANE);
+  const zMid = -length / 2 + 9; // starts behind the camera, even on tall phone screens
+  const floorMat = skinMat("floor", 3, length / LANE);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(3.2, length), floorMat);
   floor.rotation.x = -Math.PI / 2;
-  floor.position.z = -length / 2 + 4;
+  floor.position.z = zMid;
   group.add(floor);
-  // Platform thickness, so it reads as a block.
-  group.add(box(3.5, 0.5, length, new THREE.MeshLambertMaterial({ color: 0x24206a }), 0, -0.26, -length / 2 + 4));
-  const railMat = mat(tx.rail, length / 1, 1, { emissive: 0x0a4050 });
-  for (const x of [-1.72, 1.72]) {
-    const rail = box(0.16, 0.3, length, railMat, x, 0.15, -length / 2 + 4);
-    railMat.map!.rotation = 0;
-    group.add(rail);
+  const gutter = new THREE.MeshLambertMaterial({ color: 0x24206a });
+  group.add(box(TUNNEL_HALF * 2, 0.1, length, gutter, 0, -0.06, zMid));
+  const railMat = mat(tx.rail, length, 1, { emissive: 0x0a4050 });
+  for (const x of [-1.66, 1.66]) group.add(box(0.14, 0.24, length, railMat, x, 0.12, zMid));
+
+  // Walls face inwards; transparent window pixels let the stars and planets show through.
+  const wallMat = skinMat("wall", length / 2, 1.5, { side: THREE.DoubleSide, alphaTest: 0.5 });
+  for (const side of [-1, 1]) {
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(length, CEIL), wallMat);
+    wall.rotation.y = side * Math.PI / 2;
+    wall.position.set(side * TUNNEL_HALF, CEIL / 2, zMid);
+    group.add(wall);
   }
-  const pylonGap = 6;
-  const count = Math.ceil(length / pylonGap) * 2;
-  const pylons = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.3, 2.2, 0.3),
-    new THREE.MeshLambertMaterial({ color: 0x7b6cff, emissive: 0x1a1050 }),
-    count,
-  );
-  group.add(pylons);
-  return { group, floorTex: floorMat.map!, railTex: railMat.map!, pylons, pylonGap };
+  const ceilMat = skinMat("ceiling", 2, length / 2, { side: THREE.DoubleSide, emissive: 0x150c40 });
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(TUNNEL_HALF * 2, length), ceilMat);
+  ceil.rotation.x = Math.PI / 2;
+  ceil.position.set(0, CEIL, zMid);
+  group.add(ceil);
+
+  const ringGap = 4;
+  const ringMat = new THREE.MeshLambertMaterial({ color: 0x8c7dff, emissive: 0x2a1880 });
+  const rings = new THREE.InstancedMesh(frameGeometry(0.12, 0.18), ringMat, Math.ceil(length / ringGap));
+  group.add(rings);
+  return { group, floorMat, railTex: railMat.map!, wallMat, ceilMat, rings, ringMat, ringGap };
+}
+
+// ---------- Walls of blocks with one opening
+
+export const HIGH_GAP_BOTTOM = 0.5; // jump: blocked below this
+export const HIGH_GAP_TOP = 2.3; // ...and above this
+export const LOW_GAP_TOP = 0.8; // slide: open below this
+const GATE_DEPTH = 0.5;
+const BLOCK = 0.53; // size of one block on the wall's texture
+
+/** Bright colour of each move, for the opening's outline and glow. */
+export const MOVE_COLOR: Record<OpeningKind, number> = { gap: 0x4aa8ff, high: 0xff9a1f, low: 0xff3fa4 };
+
+export interface GateModel {
+  group: THREE.Group;
+  cells: THREE.Mesh[]; // one per lane, floor to ceiling
+  highBottom: THREE.Mesh;
+  highTop: THREE.Mesh;
+  lowTop: THREE.Mesh;
+  bars: THREE.Mesh[]; // outline of the opening
+  barMat: THREE.MeshBasicMaterial;
+  halo: THREE.Mesh;
+  haloMat: THREE.MeshBasicMaterial;
+  color: THREE.Color;
+  opening: { x: number; y0: number; y1: number };
+  glowT: number; // seconds since it lit up (-1 = not lit)
+  combo: number;
+}
+
+let haloTex: THREE.Texture | null = null;
+function softGlowTexture(): THREE.Texture {
+  if (haloTex) return haloTex;
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d")!;
+  const grad = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(0.45, "rgba(255,255,255,0.45)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  haloTex = new THREE.CanvasTexture(c);
+  return haloTex;
+}
+
+export function makeGateFactory(tx: Textures) {
+  const full = skinMat("block", 2, CEIL / BLOCK);
+  const topHigh = skinMat("block", 2, (CEIL - HIGH_GAP_TOP) / BLOCK);
+  const filler = skinMat("block", 0.3, CEIL / BLOCK);
+  const barrier = mat(tx.barrier, 2, 1);
+  const beam = mat(tx.beam, 2, 3);
+  const cellW = LANE - 0.02;
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  return (): GateModel => {
+    const group = new THREE.Group();
+    const cells = [-1, 0, 1].map((l) => {
+      const c = box(cellW, CEIL, GATE_DEPTH, full, l * LANE, CEIL / 2, 0);
+      group.add(c);
+      return c;
+    });
+    // Fill the strip between the outer lanes and the tunnel walls.
+    const fw = TUNNEL_HALF - 1.5 * LANE + 0.02;
+    for (const side of [-1, 1]) group.add(box(fw, CEIL, GATE_DEPTH, filler, side * (TUNNEL_HALF - fw / 2), CEIL / 2, 0));
+    const highBottom = box(cellW, HIGH_GAP_BOTTOM, GATE_DEPTH, barrier, 0, HIGH_GAP_BOTTOM / 2, 0);
+    const highTop = box(cellW, CEIL - HIGH_GAP_TOP, GATE_DEPTH, topHigh, 0, (CEIL + HIGH_GAP_TOP) / 2, 0);
+    const lowTop = box(cellW, CEIL - LOW_GAP_TOP, GATE_DEPTH, beam, 0, (CEIL + LOW_GAP_TOP) / 2, 0);
+    group.add(highBottom, highTop, lowTop);
+    const barMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const bars = [0, 1, 2, 3].map(() => {
+      const b = new THREE.Mesh(unit, barMat);
+      group.add(b);
+      return b;
+    });
+    const haloMat = new THREE.MeshBasicMaterial({
+      map: softGlowTexture(),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    });
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), haloMat);
+    halo.renderOrder = 5;
+    group.add(halo);
+    return {
+      group, cells, highBottom, highTop, lowTop, bars, barMat, halo, haloMat,
+      color: new THREE.Color(), opening: { x: 0, y0: 0, y1: CEIL }, glowT: -1, combo: 0,
+    };
+  };
+}
+
+/** Set a gate model up for a wall with its opening at `open` of the given kind. */
+export function configureGate(g: GateModel, open: number, kind: OpeningKind): void {
+  const x = open * LANE;
+  g.cells.forEach((c, i) => (c.visible = i - 1 !== open));
+  g.highBottom.visible = g.highTop.visible = kind === "high";
+  g.lowTop.visible = kind === "low";
+  for (const m of [g.highBottom, g.highTop, g.lowTop]) m.position.x = x;
+  const y0 = kind === "high" ? HIGH_GAP_BOTTOM : 0;
+  const y1 = kind === "high" ? HIGH_GAP_TOP : kind === "low" ? LOW_GAP_TOP : CEIL - 0.02;
+  g.opening = { x, y0, y1 };
+  g.color.setHex(MOVE_COLOR[kind]);
+  g.glowT = -1;
+  g.combo = 0;
+  setGateGlow(g, 0);
+}
+
+/** Outline thickness and brightness: dim outline before you pass, a bright soft glow after a clean pass. */
+export function setGateGlow(g: GateModel, glow: number, combo = 0): void {
+  const { x, y0, y1 } = g.opening;
+  const w = LANE - 0.02;
+  const t = 0.07 + glow * (0.06 + Math.min(combo, 20) * 0.006);
+  const z = GATE_DEPTH / 2 + 0.03;
+  const [left, right, bottom, top] = g.bars as [THREE.Mesh, THREE.Mesh, THREE.Mesh, THREE.Mesh];
+  left.scale.set(t, y1 - y0 + t, 0.06);
+  left.position.set(x - w / 2, (y0 + y1) / 2, z);
+  right.scale.copy(left.scale);
+  right.position.set(x + w / 2, (y0 + y1) / 2, z);
+  top.scale.set(w + t, t, 0.06);
+  top.position.set(x, y1, z);
+  bottom.scale.copy(top.scale);
+  bottom.position.set(x, y0, z);
+  bottom.visible = y0 > 0.01; // no bar on the floor
+  // Dim: the move's colour at half strength. Lit: towards white-hot.
+  g.barMat.color.copy(g.color).multiplyScalar(0.55 + 0.45 * Math.min(1, glow * 2)).lerp(new THREE.Color(0xffffff), glow * 0.5);
+  const size = 1.25 + glow * Math.min(combo, 20) * 0.06;
+  g.halo.scale.set(w * size * 1.6, (y1 - y0) * size + 0.6, 1);
+  g.halo.position.set(x, (y0 + y1) / 2, z + 0.02);
+  g.haloMat.color.copy(g.color);
+  g.haloMat.opacity = glow * Math.min(1, 0.55 + combo * 0.03);
+  g.halo.visible = g.haloMat.opacity > 0.005; // skip drawing it when unlit
+}
+
+/** Small blocks that burst out of the opening's edges on a clean pass. */
+export class Sparks {
+  mesh: THREE.InstancedMesh;
+  private p: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; c: THREE.Color }[] = [];
+  private m = new THREE.Matrix4();
+  constructor(private max = 220) {
+    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), new THREE.MeshBasicMaterial({ color: 0xffffff }), max);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+  }
+  burst(x: number, y0: number, y1: number, z: number, color: THREE.Color, n: number): void {
+    const w = LANE / 2;
+    for (let i = 0; i < n && this.p.length < this.max; i++) {
+      // Start on the outline, fly outwards and towards the camera.
+      const side = i % 4;
+      const u = Math.random();
+      const px = side < 2 ? x + (side === 0 ? -w : w) : x - w + u * 2 * w;
+      const py = side < 2 ? y0 + u * (y1 - y0) : side === 2 ? y1 : Math.max(y0, 0.05);
+      const dx = px - x;
+      const dy = py - (y0 + y1) / 2;
+      const len = Math.hypot(dx, dy) || 1;
+      const sp = 1.5 + Math.random() * 2.5;
+      this.p.push({
+        x: px, y: py, z,
+        vx: (dx / len) * sp, vy: (dy / len) * sp + 1, vz: 2 + Math.random() * 4,
+        life: 0.5 + Math.random() * 0.4,
+        c: color.clone().lerp(new THREE.Color(0xffffff), Math.random() * 0.5),
+      });
+    }
+  }
+  update(dt: number, scroll: number): void {
+    this.p = this.p.filter((q) => (q.life -= dt) > 0);
+    this.p.forEach((q, i) => {
+      q.vy -= 6 * dt;
+      q.x += q.vx * dt;
+      q.y = Math.max(0.03, q.y + q.vy * dt);
+      q.z += (q.vz + scroll) * dt;
+      const s = Math.min(1, q.life * 2.5);
+      this.m.makeScale(s, s, s).setPosition(q.x, q.y, q.z);
+      this.mesh.setMatrixAt(i, this.m);
+      this.mesh.setColorAt(i, q.c);
+    });
+    this.mesh.count = this.p.length;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+  clear(): void {
+    this.p = [];
+    this.mesh.count = 0;
+  }
+}
+
+/** Streaks along the tunnel that appear as you go faster. */
+export class SpeedLines {
+  mesh: THREE.InstancedMesh;
+  private items: { x: number; y: number; z: number; len: number }[] = [];
+  private m = new THREE.Matrix4();
+  private mat: THREE.MeshBasicMaterial;
+  constructor(count = 40) {
+    this.mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.025, 0.025, 1), this.mat, count);
+    this.mesh.frustumCulled = false;
+    for (let i = 0; i < count; i++) this.items.push(this.spawn(-Math.random() * 30));
+  }
+  private spawn(z: number) {
+    // Around the edges of the tunnel (walls and ceiling), never through the middle where the openings are.
+    const onCeil = Math.random() < 0.35;
+    const x = onCeil ? (Math.random() * 2 - 1) * (TUNNEL_HALF - 0.1) : (Math.random() < 0.5 ? -1 : 1) * (TUNNEL_HALF - 0.08);
+    const y = onCeil ? CEIL - 0.08 : 0.3 + Math.random() * (CEIL - 0.5);
+    return { x, y, z, len: 1 + Math.random() * 2.5 };
+  }
+  update(dt: number, speed: number, strength: number): void {
+    this.mat.opacity = strength * 0.55;
+    this.mesh.visible = strength > 0.01;
+    this.items.forEach((q, i) => {
+      q.z += speed * 1.6 * dt;
+      if (q.z > 4) Object.assign(q, this.spawn(-30 - Math.random() * 6));
+      const len = q.len * (0.5 + strength);
+      this.m.makeScale(1, 1, len).setPosition(q.x, q.y, q.z);
+      this.mesh.setMatrixAt(i, this.m);
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
 }
 
 /** Bright, cheerful starfield with coloured stars. */
-export function makeStars(count = 1400): THREE.Points {
+export function makeStars(count = 700): THREE.Points {
   const pos = new Float32Array(count * 3);
   const col = new Float32Array(count * 3);
   const palette = [0xffffff, 0xffffff, 0xbff6ff, 0xffc2e8, 0xfff2a8, 0xc8b8ff].map((c) => new THREE.Color(c));

@@ -26,7 +26,6 @@ async function open(url: string, vp = { width: 1280, height: 720 }, touch = fals
   return { page, ctx, errors };
 }
 
-type Ahead = { k: string; l: number; z: number };
 const state = (page: Page) =>
   page.evaluate(() => {
     const s = (window as any).__game.scene();
@@ -44,9 +43,12 @@ const state = (page: Page) =>
       score: w.score as number,
       runs: s.runs as number,
       fps: (window as any).__game.fps() as number,
-      ahead: w.objs
-        .filter((o: any) => !o.gone && o.z > 0 && ["wall", "barrier", "beam"].includes(o.kind))
-        .map((o: any) => ({ k: o.kind, l: o.lane, z: o.z })) as Ahead[],
+      // The next wall ahead: where its opening is and what kind.
+      gate: (() => {
+        const g = w.gates.filter((g: any) => w.gateZ(g) > 0).sort((a: any, b: any) => w.gateZ(a) - w.gateZ(b))[0];
+        return g ? { open: g.open as number, kind: g.kind as string, z: w.gateZ(g) as number } : null;
+      })(),
+      cleared: w.gatesCleared as number,
     };
   });
 
@@ -54,21 +56,21 @@ const state = (page: Page) =>
 async function botStep(page: Page): Promise<string> {
   const s = await state(page);
   if (s.state !== "playing") return "";
-  const mine = s.ahead.filter((o) => o.l === s.lane).sort((a, b) => a.z - b.z)[0];
-  if (!mine) return "";
-  const t = mine.z / s.speed; // seconds until it reaches us
-  if (mine.k === "wall" && t < 0.9 && s.laneX === s.lane) {
-    const wallSoon = (l: number) => s.ahead.some((o) => o.l === l && o.k === "wall" && o.z / s.speed < 1.2);
-    const options = [s.lane - 1, s.lane + 1].filter((l) => l >= -1 && l <= 1).sort((a, b) => Number(wallSoon(a)) - Number(wallSoon(b)));
-    const key = options[0]! < s.lane ? "ArrowLeft" : "ArrowRight";
+  const g = s.gate;
+  if (!g) return "";
+  const t = g.z / s.speed; // seconds until it reaches us
+  if (t > 1.0) return "";
+  if (g.open !== s.lane) {
+    if (s.laneX !== s.lane) return "";
+    const key = g.open < s.lane ? "ArrowLeft" : "ArrowRight";
     await page.keyboard.press(key);
     return key;
   }
-  if (mine.k === "barrier" && t < 0.3 && !s.jumping) {
+  if (g.kind === "high" && t < 0.3 && !s.jumping) {
     await page.keyboard.press("ArrowUp");
     return "ArrowUp";
   }
-  if (mine.k === "beam" && t < 0.25 && !s.sliding) {
+  if (g.kind === "low" && t < 0.25 && !s.sliding) {
     await page.keyboard.press("ArrowDown");
     return "ArrowDown";
   }
@@ -92,7 +94,7 @@ async function botStep(page: Page): Promise<string> {
     s = await state(page);
     if (s.step) steps.add(s.step);
     if (!s.step) break;
-    if (!shotTaken && s.step === "jump" && s.ahead.some((o) => o.z < 10)) {
+    if (!shotTaken && s.step === "jump" && s.gate && s.gate.z < 10) {
       await page.screenshot({ path: `${SHOTS}/game-tutorial-jump.png` });
       shotTaken = true;
     }
@@ -110,6 +112,8 @@ async function botStep(page: Page): Promise<string> {
   let minFps = 999;
   const startSpeed = (await state(page)).speed;
   let maxSpeed = 0;
+  let maxCleared = 0;
+  let glowSeen = false;
   while (Date.now() - playStart < 25000) {
     s = await state(page);
     if (s.state === "dead") {
@@ -119,11 +123,15 @@ async function botStep(page: Page): Promise<string> {
     }
     if (Date.now() - playStart > 3000) minFps = Math.min(minFps, s.fps);
     maxSpeed = Math.max(maxSpeed, s.speed);
+    maxCleared = Math.max(maxCleared, s.cleared);
+    if (!glowSeen) glowSeen = await page.evaluate(() => Number(document.getElementById("edgeglow")!.style.opacity) > 0.2);
     await botStep(page);
     await page.waitForTimeout(30);
   }
   await page.screenshot({ path: `${SHOTS}/game-playing.png` });
   check(deaths <= 2, "robot plays 25 s of the real game with few crashes", `${deaths} crashes`);
+  check(maxCleared >= 8, "robot passes cleanly through the openings of many walls", `${maxCleared} in one run`);
+  check(glowSeen, "a clean pass makes the screen edges glow");
   check(maxSpeed > startSpeed, "speed rises", `${startSpeed.toFixed(1)} → ${maxSpeed.toFixed(1)}`);
   check(minFps >= 30, "stays smooth (30+ frames a second, headless)", `lowest ${minFps}`);
 
@@ -144,6 +152,14 @@ async function botStep(page: Page): Promise<string> {
   await page.keyboard.press("Enter");
   await page.waitForTimeout(100);
   check((await state(page)).state === "playing", "a key continues after pause");
+  // M turns sound off and on without starting or stopping anything.
+  const muteText = () => page.evaluate(() => document.querySelector("#hud .mute")!.textContent);
+  const before = await muteText();
+  await page.keyboard.press("m");
+  await page.waitForTimeout(80);
+  const after = await muteText();
+  await page.keyboard.press("m");
+  check(before !== after && (await state(page)).state === "playing", "M key switches the sound off and on", `${before} → ${after}`);
   check(errors.length === 0, "no browser errors (laptop)", errors.join(" | "));
   await ctx.close();
 }

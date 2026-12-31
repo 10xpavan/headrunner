@@ -18,29 +18,29 @@ const STEPS: Step[] = [
   {
     id: "lane",
     text: {
-      keyboard: "Press ← or → to change lane and dodge the wall",
-      touch: "Swipe left or right to change lane and dodge the wall",
-      head: "Tilt your head left or right to dodge the wall",
+      keyboard: "Press ← or → to move into the opening",
+      touch: "Swipe left or right to move into the opening",
+      head: "Tilt your head left or right to move into the opening",
     },
-    setup: (w) => [w.spawn("wall", w.lane, D).id],
+    setup: (w) => w.spawnGate(w.lane === 1 ? 0 : w.lane + 1, "gap", D).map((o) => o.id),
   },
   {
     id: "jump",
     text: {
-      keyboard: "Press ↑ to jump over the barrier",
-      touch: "Swipe up to jump over the barrier",
-      head: "Move your head up quickly to jump",
+      keyboard: "Press ↑ to jump through the high gap",
+      touch: "Swipe up to jump through the high gap",
+      head: "Move your head up quickly to jump through the gap",
     },
-    setup: (w) => [-1, 0, 1].map((l) => w.spawn("barrier", l, D).id),
+    setup: (w) => w.spawnGate(w.lane, "high", D).map((o) => o.id),
   },
   {
     id: "slide",
     text: {
-      keyboard: "Press ↓ to slide under the beam",
-      touch: "Swipe down to slide under the beam",
-      head: "Move your head down quickly to slide",
+      keyboard: "Press ↓ to slide through the low gap",
+      touch: "Swipe down to slide through the low gap",
+      head: "Move your head down quickly to slide under",
     },
-    setup: (w) => [-1, 0, 1].map((l) => w.spawn("beam", l, D).id),
+    setup: (w) => w.spawnGate(w.lane, "low", D).map((o) => o.id),
   },
   {
     id: "coins",

@@ -53,6 +53,15 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 - Kenney and OpenGameArt block automated downloads; never work around that (no fake browser user agents). Use sources that allow automated fetching (GitHub releases and raw files, npm, Google Fonts), or generate original pixel textures and sounds in code.
 - If a file must be downloaded by the user, give the link and say exactly where to put it.
 
+## Core gameplay: tunnel and walls (owner's design, replaces the open track)
+
+- The whole run is inside a closed, tight blocky tunnel (walls, floor, ceiling).
+- Walls of blocks fill the tunnel except one opening: a side gap (change lane), a high gap (jump), a low gap (slide), sometimes straight ahead. Rules: `World.spawnGate` and `World.gates` in `src/game/world.ts`.
+- A clean pass makes the opening's edges glow (colour of the move: blue lane, orange jump, magenta slide) with a sound; combos make it bigger. Hitting a wall is a crash unless shielded.
+- Cramped and tense: low close camera, walls rushing past, speed lines, music that rises with speed, heartbeat at high speed, a small jolt on near misses.
+- Each zone is a differently coloured tunnel (`src/game3d/zones.ts`). The next opening must be visible early enough to react with the head (walls are at least about 1.1 s apart, more when the opening moves two lanes).
+- No rapid flashing (one smooth glow per pass) and no violent camera shake.
+
 ## Webcam window (user's requirements; built in stage 1, shown in the game from stage 3)
 
 - Show the player's webcam feed in a small window in one corner during the game.

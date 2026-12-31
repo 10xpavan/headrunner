@@ -147,31 +147,20 @@ test("score counts distance, coins and near misses", () => {
   expect(w.score).toBe(180);
 });
 
-// A simple robot player that sees what's coming and reacts. If it survives,
-// the track always leaves a way through.
+// A simple robot player that sees the next wall only when it is about 0.9 s away, like a person
+// reacting with their head. It moves one lane at a time to the opening, then jumps or slides.
+// If it survives, the walls always leave enough time.
 function bot(w: World) {
-  const ahead = (lane: number, maxZ: number) =>
-    w.objs
-      .filter((o) => !o.gone && o.lane === lane && o.z > 0 && o.z < maxZ && ["wall", "barrier", "beam"].includes(o.kind))
-      .sort((a, b) => a.z - b.z)[0];
-  const lane = w.lane;
-  const look = w.speed * 0.9;
-  const danger = (l: number) => {
-    const o = ahead(l, look);
-    return o ? (o.kind === "wall" ? 100 - o.z : 1) : 0;
-  };
-  const o = ahead(lane, look);
-  if (o && o.kind === "wall") {
-    const options = [lane - 1, lane + 1].filter((l) => l >= -1 && l <= 1);
-    // Prefer the neighbour with no wall; if both have walls, go towards the far side's open lane.
-    options.sort((a, b) => danger(a) - danger(b));
-    const best = options[0]!;
-    if (danger(best) < 50 && w.laneX === lane) w.act(best < lane ? "left" : "right");
-    else if (w.laneX === lane) w.act(best < lane ? "left" : "right");
+  const g = w.gates.filter((g) => w.gateZ(g) > 0).sort((a, b) => w.gateZ(a) - w.gateZ(b))[0];
+  if (!g) return;
+  const z = w.gateZ(g);
+  if (z > w.speed * 0.9) return;
+  if (g.open !== w.lane) {
+    if (w.laneX === w.lane) w.act(g.open < w.lane ? "left" : "right");
     return;
   }
-  if (o && o.kind === "barrier" && o.z < w.speed * 0.3 && w.jumpT < 0) w.act("jump" as Action);
-  if (o && o.kind === "beam" && o.z < w.speed * 0.25 && !w.sliding) w.act("slide");
+  if (g.kind === "high" && z < w.speed * 0.3 && w.jumpT < 0) w.act("jump" as Action);
+  if (g.kind === "low" && z < w.speed * 0.25 && !w.sliding) w.act("slide");
 }
 
 test("a robot player survives 5 minutes on 20 different random tracks", () => {
@@ -196,4 +185,65 @@ test("same seed gives the same track", () => {
   step(a, 20);
   step(b, 20);
   expect(a.objs.map((o) => `${o.kind}${o.lane}${o.z.toFixed(2)}`)).toEqual(b.objs.map((o) => `${o.kind}${o.lane}${o.z.toFixed(2)}`));
+});
+
+test("passing through a gate cleanly announces how, once per gate", () => {
+  const cleared = (w: World) => w.events.filter((e) => e.type === "cleared").map((e) => (e as { how: string }).how);
+  // Lane gate: walls in two lanes, open in the third.
+  const a = quiet();
+  a.spawn("wall", 0, 5);
+  a.spawn("wall", 1, 5);
+  a.act("left");
+  step(a, 1);
+  expect(cleared(a)).toEqual(["lane"]);
+  // Jump gate.
+  const b = quiet();
+  for (const l of [-1, 0, 1]) b.spawn("barrier", l, 3);
+  step(b, 0.1);
+  b.act("jump");
+  step(b, 1);
+  expect(cleared(b)).toEqual(["jump"]);
+  // Slide gate.
+  const c = quiet();
+  for (const l of [-1, 0, 1]) c.spawn("beam", l, 3);
+  step(c, 0.1);
+  c.act("slide");
+  step(c, 1);
+  expect(cleared(c)).toEqual(["slide"]);
+});
+
+test("crashing into a gate does not light it up", () => {
+  const w = quiet();
+  w.shield = true;
+  w.spawn("wall", 0, 5);
+  w.spawn("wall", 1, 5);
+  step(w, 1);
+  expect(w.events.some((e) => e.type === "cleared")).toBe(false);
+});
+
+test("every wall fills the tunnel except one opening", () => {
+  const w = new World({ seed: 7 });
+  step(w, 60);
+  expect(w.gates.length).toBeGreaterThanOrEqual(2);
+  for (const g of w.gates) {
+    const cells = w.objs.filter((o) => o.row === g.row && ["wall", "barrier", "beam"].includes(o.kind));
+    if (!cells.length) continue; // already passed
+    expect(cells.filter((o) => o.kind === "wall").map((o) => o.lane).sort()).toEqual([-1, 0, 1].filter((l) => l !== g.open));
+    const inOpening = cells.find((o) => o.lane === g.open);
+    expect(inOpening?.kind).toBe(g.kind === "high" ? "barrier" : g.kind === "low" ? "beam" : undefined);
+  }
+});
+
+test("clean passes build a combo and multiplier; a shielded crash resets it", () => {
+  const w = quiet();
+  for (let i = 0; i < 6; i++) {
+    w.spawnGate(0, "gap", 4);
+    step(w, 0.6);
+  }
+  expect(w.combo).toBe(6);
+  expect(w.multiplier).toBe(2);
+  w.shield = true;
+  w.spawnGate(1, "gap", 4);
+  step(w, 0.6);
+  expect(w.combo).toBe(0);
 });

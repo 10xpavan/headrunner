@@ -13,9 +13,21 @@ export interface Obj {
   z: number;
   y: number; // height above ground (coins in arcs)
   gone: boolean; // collected or destroyed
+  /** Things spawned together at the same spot form one gate; this identifies it. */
+  row: number;
   /** Coins only: being pulled by the magnet. */
   pulled?: boolean;
   x?: number; // pulled coins move freely
+}
+
+/** How you get through a wall's opening: change lane (or go straight), jump through a high gap, slide under through a low gap. */
+export type OpeningKind = "gap" | "high" | "low";
+
+/** A wall of blocks across the whole tunnel with one opening. */
+export interface Gate {
+  row: number; // matches Obj.row of its blocks
+  open: number; // lane of the opening
+  kind: OpeningKind;
 }
 
 export type GameEvent =
@@ -23,6 +35,7 @@ export type GameEvent =
   | { type: "powerup"; kind: "shield" | "magnet" }
   | { type: "shieldUsed" }
   | { type: "nearMiss"; points: number }
+  | { type: "cleared"; row: number; how: "lane" | "jump" | "slide"; combo: number }
   | { type: "hit"; kind: ObjKind }
   | { type: "dead" }
   | { type: "lane"; dir: -1 | 1 }
@@ -43,6 +56,7 @@ const MAGNET_RANGE = 1.6; // lanes
 const NEAR_MISS_WINDOW = 0.28; // seconds: dodging this late is a near miss
 const NEAR_MISS_POINTS = 50;
 const COIN_POINTS = 10;
+const GATE_POINTS = 10; // per clean pass, times the combo multiplier
 const INVULNERABLE_AFTER_SHIELD = 0.8;
 
 export interface WorldOptions {
@@ -68,6 +82,11 @@ export class World {
   coins = 0;
   bonus = 0;
   nearMisses = 0;
+  gates: Gate[] = [];
+  /** Clean passes in a row. Resets when you crash (even with a shield). */
+  combo = 0;
+  bestCombo = 0;
+  gatesCleared = 0;
 
   // Player
   lane = 0; // target lane
@@ -83,7 +102,10 @@ export class World {
   private lastSlideStartT = -10;
 
   private nextId = 1;
-  private nextRowZ = 18; // distance travelled at which the next row spawns
+  private clearedRows = new Set<number>();
+  private hitRows = new Set<number>();
+  private nextRowZ = 18; // distance travelled at which the next wall spawns
+  private next: { open: number; kind: OpeningKind } = { open: 0, kind: "gap" };
   private nextPowerupDist = 260;
   private startSpeed: number;
 
@@ -104,6 +126,29 @@ export class World {
     if (this.jumpT < 0) return 0;
     const p = this.jumpT / JUMP_TIME;
     return Math.sin(Math.PI * p) * JUMP_HEIGHT;
+  }
+
+  /** Score multiplier from the combo: x1, then +1 every 5 clean passes, up to x5. */
+  get multiplier(): number {
+    return Math.min(5, 1 + Math.floor(this.combo / 5));
+  }
+
+  /** z of a gate (distance ahead of the player). */
+  gateZ(g: Gate): number {
+    return g.row / 1000 - this.distance;
+  }
+
+  /** Spawn a wall of blocks with one opening at lane `open`. */
+  spawnGate(open: number, kind: OpeningKind, z: number): Obj[] {
+    const made: Obj[] = [];
+    for (const l of [-1, 0, 1]) {
+      if (l !== open) made.push(this.spawn("wall", l, z));
+      else if (kind === "high") made.push(this.spawn("barrier", l, z));
+      else if (kind === "low") made.push(this.spawn("beam", l, z));
+    }
+    const row = Math.round((this.distance + z) * 1000);
+    this.gates.push({ row, open, kind });
+    return made;
   }
 
   get sliding(): boolean {
@@ -144,7 +189,8 @@ export class World {
   }
 
   spawn(kind: ObjKind, lane: number, z: number, y = 0): Obj {
-    const o: Obj = { id: this.nextId++, kind, lane, z, y, gone: false };
+    const row = Math.round((this.distance + z) * 1000);
+    const o: Obj = { id: this.nextId++, kind, lane, z, y, gone: false, row };
     this.objs.push(o);
     return o;
   }
@@ -190,6 +236,7 @@ export class World {
       if (!this.alive) break;
     }
     this.objs = this.objs.filter((o) => !o.gone && o.z > -3);
+    if (this.gates.length && this.gateZ(this.gates[0]!) < -6) this.gates = this.gates.filter((g) => this.gateZ(g) > -6);
 
     if (this.autoSpawn) this.spawnAhead();
   }
@@ -228,11 +275,30 @@ export class World {
     }
   }
 
+  private isObstacle(o: Obj): boolean {
+    return o.kind === "wall" || o.kind === "barrier" || o.kind === "beam";
+  }
+
+  /** Passed cleanly through a gate: announce it once (the scene lights the gate up). */
+  private clearRow(row: number, how: "lane" | "jump" | "slide"): void {
+    if (this.clearedRows.has(row) || this.hitRows.has(row)) return;
+    this.clearedRows.add(row);
+    this.combo++;
+    this.gatesCleared++;
+    this.bestCombo = Math.max(this.bestCombo, this.combo);
+    this.bonus += GATE_POINTS * this.multiplier;
+    this.events.push({ type: "cleared", row, how, combo: this.combo });
+    if (this.clearedRows.size > 200) this.clearedRows.clear();
+  }
+
   private checkObstacle(o: Obj): void {
     const lane = this.playerLane();
     if (o.lane !== lane) {
       // Passed beside us. If we only just left this lane, that's a near miss.
       if (o.lane === this.laneBefore && this.time - this.lastLaneChangeT < NEAR_MISS_WINDOW) this.nearMiss();
+      // If our lane in this gate is open, we went through the gap.
+      const blockedHere = this.objs.some((x) => x.row === o.row && x.lane === lane && this.isObstacle(x) && !x.gone);
+      if (!blockedHere) this.clearRow(o.row, "lane");
       return;
     }
     const cleared =
@@ -240,9 +306,13 @@ export class World {
     if (cleared) {
       const started = o.kind === "barrier" ? this.lastJumpStartT : this.lastSlideStartT;
       if (this.time - started < NEAR_MISS_WINDOW) this.nearMiss();
+      this.clearRow(o.row, o.kind === "barrier" ? "jump" : "slide");
       return;
     }
     if (this.invulnerableLeft > 0) return;
+    this.hitRows.add(o.row);
+    this.combo = 0;
+    if (this.hitRows.size > 200) this.hitRows.clear();
     this.events.push({ type: "hit", kind: o.kind });
     if (this.forgiving) {
       o.gone = true;
@@ -274,53 +344,55 @@ export class World {
     this.nextPowerupDist = this.distance + 200;
   }
 
-  /** Random rows of obstacles and coins, always leaving a way through. */
+  /**
+   * Walls of blocks, each with one opening. The time between walls always leaves room to react:
+   * more when the opening moves two lanes or needs a lane change and a jump or slide.
+   */
   private spawnAhead(): void {
     while (this.distance + Z_FAR >= this.nextRowZ) {
       const z = this.nextRowZ - this.distance;
-      this.spawnRow(z);
-      // Gap to the next row: about 1.1 seconds of running, shrinking a little as you get better.
+      const cur = this.next;
+      this.spawnGate(cur.open, cur.kind, z);
+      this.next = this.pickNext(cur.open);
+      const shift = Math.abs(this.next.open - cur.open);
       const progress = Math.min(1, this.distance / 4000);
-      const seconds = 1.25 - 0.35 * progress + this.rng.range(0, 0.35);
-      this.nextRowZ += Math.max(9, this.speed / this.speedScale) * seconds;
+      let seconds = 1.6 - 0.4 * progress + this.rng.range(0, 0.3);
+      if (shift === 2) seconds += 0.3;
+      if (shift > 0 && this.next.kind !== "gap") seconds += 0.15;
+      const gap = Math.max(10, this.speed / this.speedScale) * seconds;
+      this.decorate(z, gap, this.next);
+      this.nextRowZ += gap;
     }
   }
 
-  private spawnRow(z: number): void {
+  private pickNext(prev: number): { open: number; kind: OpeningKind } {
     const r = this.rng;
-    const lanes = [-1, 0, 1];
+    const early = this.distance < 250;
+    const roll = r.next();
+    let open: number;
+    if (roll < 0.3) open = prev; // straight ahead
+    else if (roll < 0.85 || early) open = Math.max(-1, Math.min(1, prev + (r.chance(0.5) ? 1 : -1)));
+    else open = prev === 0 ? r.pick([-1, 1]) : -prev; // the far side
+    if (open === prev && roll >= 0.3) open = prev === 0 ? r.pick([-1, 1]) : 0;
+    const k = r.next();
+    const kind: OpeningKind = early ? (k < 0.75 ? "gap" : k < 0.88 ? "high" : "low") : k < 0.45 ? "gap" : k < 0.725 ? "high" : "low";
+    return { open, kind };
+  }
+
+  /** Coins leading into the next opening, and now and then a power-up. */
+  private decorate(z: number, gap: number, next: { open: number; kind: OpeningKind }): void {
+    const r = this.rng;
+    const zNext = z + gap;
     if (this.distance >= this.nextPowerupDist) {
       this.nextPowerupDist = this.distance + r.range(350, 650);
-      this.spawn(r.chance(0.5) ? "shield" : "magnet", r.pick(lanes), z, 0);
+      this.spawn(r.chance(0.5) ? "shield" : "magnet", next.open, z + gap * 0.5, 0);
       return;
     }
-    const roll = r.next();
-    if (roll < 0.18) {
-      // Coins only: a line in one lane.
-      const lane = r.pick(lanes);
-      for (let i = 0; i < 6; i++) this.spawn("coin", lane, z + i * 1.6, 0.4);
-      return;
-    }
-    if (roll < 0.36) {
-      // Barrier or beam across all lanes, must jump or slide.
-      const kind = r.chance(0.5) ? "barrier" : "beam";
-      for (const l of lanes) this.spawn(kind, l, z);
-      if (kind === "barrier") {
-        const lane = r.pick(lanes);
-        for (let i = -2; i <= 2; i++) this.spawn("coin", lane, z + i * 1.4, 0.4 + (1 - (i * i) / 4) * 1.1);
-      }
-      return;
-    }
-    // Mixed row: 1 or 2 lanes blocked, at least one lane left open or passable.
-    const blocked = r.shuffle(lanes).slice(0, r.chance(0.55) ? 2 : 1);
-    for (const l of blocked) {
-      const k = r.next();
-      this.spawn(k < 0.45 ? "wall" : k < 0.75 ? "barrier" : "beam", l, z);
-    }
-    const free = lanes.filter((l) => !blocked.includes(l));
-    if (free.length && r.chance(0.6)) {
-      const lane = r.pick(free);
-      for (let i = 0; i < 4; i++) this.spawn("coin", lane, z - 3 + i * 1.6, 0.4);
+    if (!r.chance(0.65)) return;
+    if (next.kind === "high") {
+      for (let i = -2; i <= 2; i++) this.spawn("coin", next.open, zNext + i * 1.4, 0.4 + (1 - (i * i) / 4) * 1.1);
+    } else {
+      for (let i = 0; i < 4; i++) this.spawn("coin", next.open, zNext - 7 + i * 1.6, 0.4);
     }
   }
 }
