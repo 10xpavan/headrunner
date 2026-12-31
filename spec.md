@@ -19,7 +19,7 @@ A free browser game you play with your head, built as an experiment and to reach
 - Seen from behind the runner, 3-lane endless runner.
 - Jump, slide and switch lanes. Coins, shield and magnet.
 - There is always a fair way through.
-- **Look (owner's update):** minimal, calm, simple and engaging: flat soft colours, thin glowing lines, gentle fog, clean text, soft sounds. The camera slides left and right with the player's lane.
+- **Look (owner's latest update):** colourful, polished game theme (neon hyperspace racer: sleek ship, neon-grid tunnel, glowing gates and gems, synthwave music). Cubes and pixel style dropped. The camera slides left and right with the player's lane.
 - **Core gameplay (owner's update, replaces the open track and separate obstacles):** the whole run is inside a closed, tight blocky tunnel (walls, floor, ceiling). Walls of blocks come at the player, each with one opening: move left or right into a side gap, jump through a high gap, or slide under through a low gap. Sometimes the opening is straight ahead.
 - On a clean pass the edges of the opening glow brightly with a satisfying sound; combos make it bigger. Hitting a wall is a crash unless the shield is active.
 - Cramped, edge-of-the-seat feel: low close camera, walls rushing past, speed lines, music that rises with speed, a heartbeat at high speed, a jolt on near misses.

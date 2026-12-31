@@ -17,7 +17,11 @@
 
 **Core gameplay changed (owner's update):** the run is now a closed blocky tunnel. Walls of blocks each have one opening (side gap, high gap to jump, low gap to slide, sometimes straight ahead). Clean passes glow (opening outline, screen edges, block sparks) with a chime; combos raise a multiplier (x1 to x5) and make the glow bigger. Low close camera, speed lines, field of view widens with speed, small smooth jolt on near misses. Code-synthesised chiptune music (tempo rises with speed), heartbeat above 60% speed, sound effects, mute button and M key (`src/game3d/audio.ts`). Three zone tunnels every 800 m: space station, asteroid belt, candy planet (`src/game3d/zones.ts`).
 
-**Look changed (owner's update):** minimal and calm. Flat soft colours per zone (Dusk, Deep sea, Sunset), no pixel textures, thin glowing rings and lane lines, clean light text, softer glow and sparks, calmer synth music. The camera slides with the player's lane and leans gently into the move.
+**Look changed again (owner's latest update):** colourful neon hyperspace racer. Ship (src/game3d/models.ts makeShip), neon grid tunnel, gradient gate panels with an outline and an up/down arrow in the opening, gold gems, bloom glow with automatic quality step-down, Orbitron font, synthwave music. Zones: Neon City, Lava Core, Aurora.
+
+**Stage 3 (head controls in the game): built.** src/game3d/head.ts joins tracker, gestures, webcam window and calibration to the game. Title has "Play with your head" (remembered; ?head=1 forces it, ?head=0 turns it off). Hands-free start and restart: a nod up starts a 3-2-1 countdown (restart only 1.5 s after a crash). Face lost pauses; face back (and page in front) counts down 3-2-1 and carries on. Any resume uses 3-2-1. Break reminder every 6 runs. Tested by scripts/e2e-gamehead.ts with the fake webcam video.
+
+(Earlier, superseded:) minimal and calm. Flat soft colours per zone (Dusk, Deep sea, Sunset), no pixel textures, thin glowing rings and lane lines, clean light text, softer glow and sparks, calmer synth music. The camera slides with the player's lane and leans gently into the move.
 
 **Asset decision:** the owner has choice paralysis, so Claude picks the assets (no style previews). Kenney and OpenGameArt block automated fetching, so textures are generated in code and sounds will come from open-source chiptune libraries.
 

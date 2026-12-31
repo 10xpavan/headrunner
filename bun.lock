@@ -5,6 +5,7 @@
     "": {
       "name": "headrunner",
       "dependencies": {
+        "@fontsource/orbitron": "6.0.0",
         "@mediapipe/tasks-vision": "^1.5.0",
         "three": "^0.188.0",
       },
@@ -19,6 +20,8 @@
   },
   "packages": {
     "@dimforge/rapier3d-compat": ["@dimforge/rapier3d-compat@0.21.0", "", {}, "sha512-tCl1HPGwOhn5aCQbgqWbOH+Nx/5fnr3IPAnzQuR7zIhC/raqi2yxC6LhvZqjdI2El5hQgY5RDAwDrAjAi2FdPA=="],
+
+    "@fontsource/orbitron": ["@fontsource/orbitron@6.0.0", "", {}, "sha512-qoNugjQwOriIAuvUVwBblw3xaxKCUHbLDGVVubLgc284pJxye74LJDR8dZ6tnIV2jSMDtTUhFT4zDlU37GHizg=="],
 
     "@mediapipe/tasks-vision": ["@mediapipe/tasks-vision@1.5.0", "", {}, "sha512-xO/MMBsBGxJAdFMWOh4B95tPC4sP1p7qIYL3M3Is69r/h7/Vc0dfYAj4+MQRXQDG8TwwPzflgldiH/2FGrX6EQ=="],
 

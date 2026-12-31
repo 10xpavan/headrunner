@@ -18,6 +18,7 @@ let code = 0;
 try {
   const runs: [string, string][] = [
     ["scripts/e2e-game.ts", ""],
+    ["scripts/e2e-gamehead.ts", ""],
     ...["calibration", "dim", "errorpanel", "blocked", "tilt", "lean"].map((t) => ["scripts/e2e-headtest.ts", t] as [string, string]),
   ];
   for (const [suite, only] of runs) {

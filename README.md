@@ -1,10 +1,10 @@
 # Headrunner (working title: Nod Runner)
 
-A free browser game you play **with your head**. Tilt your head to switch lanes, move it up quickly to jump and down quickly to slide, and dive through the openings in walls of blocks rushing at you down a calm, minimal tunnel.
+A free browser game you play **with your head**. Tilt your head to switch lanes, move it up quickly to jump and down quickly to slide, and fly a neon ship through the gaps in walls rushing at you down a glowing hyperspace tunnel.
 
 No install, no sign-up, no controller: open a link, allow the camera, and play. Keyboard and touch swipes always work too.
 
-> **Status:** early development. Head controls, guided calibration and the webcam window work on a test page. The 3D game runs with keyboard and swipe. See [Roadmap](#roadmap).
+> **Status:** early development. The game is playable with your head, keyboard or touch. See [Roadmap](#roadmap).
 
 ## How it works
 
@@ -15,8 +15,8 @@ No install, no sign-up, no controller: open a link, allow the camera, and play. 
 ## Roadmap
 
 1. ✅ Head controls, guided calibration and webcam window.
-2. ✅ 3D tunnel runner with keyboard and swipe (Three.js, minimal calm look): walls with one opening, glowing clean passes, combos, soft synth music, three zones. Being tested now.
-3. Head controls in the game, auto-pause when your face is lost.
+2. ✅ 3D neon tunnel racer with keyboard and swipe: walls with one opening, glowing clean passes, combos, synthwave music, three zones.
+3. ✅ Head controls in the game, hands-free start, auto-pause when your face is lost. Being tested now.
 4. Art, chiptune music, sound and effects.
 5. Missions, unlockable skins and trails, combos.
 6. Online: weekly and all-time leaderboard, daily challenge, shareable score cards.
@@ -48,7 +48,7 @@ The browser tests use a fake webcam video of a face that tilts, leans, jumps and
 
 ## Built with
 
-TypeScript, Three.js, Vite, MediaPipe Tasks Vision and Bun. Visuals and sounds are made in code. Every third-party library and asset, with its licence, is listed in [CREDITS.md](CREDITS.md).
+TypeScript, Three.js, Vite, MediaPipe Tasks Vision, the Orbitron font and Bun. 3D models, textures and sounds are made in code. Every third-party library and asset, with its licence, is listed in [CREDITS.md](CREDITS.md).
 
 ## Privacy and safety
 

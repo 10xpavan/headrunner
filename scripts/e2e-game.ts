@@ -151,7 +151,9 @@ async function botStep(page: Page): Promise<string> {
   check((await state(page)).state === "paused", "pauses when you switch away");
   await page.keyboard.press("Enter");
   await page.waitForTimeout(100);
-  check((await state(page)).state === "playing", "a key continues after pause");
+  check((await state(page)).state === "countdown", "a key starts a 3-2-1 countdown after pause");
+  await page.waitForTimeout(3300);
+  check((await state(page)).state === "playing", "the game carries on after the countdown");
   // M turns sound off and on without starting or stopping anything.
   const muteText = () => page.evaluate(() => document.querySelector("#hud .mute")!.textContent);
   const before = await muteText();
@@ -169,7 +171,7 @@ async function botStep(page: Page): Promise<string> {
   const { page, ctx, errors } = await open("/?seed=3&tutorial=0", { width: 390, height: 844 }, true);
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${SHOTS}/game-phone-title.png` });
-  await page.touchscreen.tap(195, 500);
+  await page.touchscreen.tap(195, 790); // below the title panel and its buttons
   await page.waitForTimeout(200);
   check((await state(page)).state === "playing", "tap starts the game on a phone");
   // Swipes, sent as real touch-type pointer events.

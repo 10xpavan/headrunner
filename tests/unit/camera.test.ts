@@ -28,9 +28,9 @@ test("score and webcam corner never overlap obstacles, coins or the player, on a
     const { layout } = fitCamera(cam, W, H);
     const boxes: Rect[] = [];
     for (const lane of [-1, 0, 1]) {
-      // Openings (up to 2.3 high for a jump gap) and coins, from a few steps ahead to the far end of the tunnel.
+      // Openings (up to 2.5 high for a jump gap) and coins, from a few steps ahead to the far end of the tunnel.
       // (Once a wall is right on top of you it fills the whole screen, by design.)
-      for (let z = 3; z <= Z_FAR; z += 0.5) boxes.push(screenBox(cam, W, H, lane - 0.5, lane + 0.5, 0, 2.3, z));
+      for (let z = 3; z <= Z_FAR; z += 0.5) boxes.push(screenBox(cam, W, H, lane - 0.5, lane + 0.5, 0, 2.5, z));
       // The player at the top of a jump (1.25 up, 1.2 tall), squashed and stretched a little.
       boxes.push(screenBox(cam, W, H, lane - 0.4, lane + 0.4, 0, JUMP_HEIGHT + 1.35, -0.3, 0.6));
     }

@@ -30,6 +30,8 @@ export class CamWindow {
     small: { x: 0, y: 0, w: 144, h: 108 },
   };
   size: CamSize;
+  /** False when the camera is off: nothing is shown at all. */
+  enabled = true;
   onRecentre: () => void = () => {};
   onSizeChange: (s: CamSize) => void = () => {};
 
@@ -98,8 +100,17 @@ export class CamWindow {
     return this.size !== "hidden";
   }
 
+  setEnabled(on: boolean): void {
+    this.enabled = on;
+    this.apply();
+  }
+
   private apply(): void {
     const hidden = this.size === "hidden";
+    if (!this.enabled) {
+      this.el.style.display = this.showBtn.style.display = "none";
+      return;
+    }
     const r = this.size === "small" ? this.rects.small : this.rects.normal;
     Object.assign(this.el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
     this.el.style.display = hidden ? "none" : "block";
