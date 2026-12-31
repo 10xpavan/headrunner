@@ -19,7 +19,7 @@ A free browser game you play with your head, built as an experiment and to reach
 - Seen from behind the runner, 3-lane endless runner.
 - Jump, slide and switch lanes. Coins, shield and magnet.
 - There is always a fair way through.
-- **Look (owner's latest update):** colourful, polished game theme (neon hyperspace racer: sleek ship, neon-grid tunnel, glowing gates and gems, synthwave music). Cubes and pixel style dropped. The camera slides left and right with the player's lane.
+- **Look (owner's latest update):** colourful, polished game theme (neon hyperspace racer: sleek ship, neon-grid tunnel, glowing gates and gems, upbeat tropical-house and future-bass music). Cubes and pixel style dropped. The camera slides left and right with the player's lane.
 - **Core gameplay (owner's update, replaces the open track and separate obstacles):** the whole run is inside a closed, tight blocky tunnel (walls, floor, ceiling). Walls of blocks come at the player, each with one opening: move left or right into a side gap, jump through a high gap, or slide under through a low gap. Sometimes the opening is straight ahead.
 - On a clean pass the edges of the opening glow brightly with a satisfying sound; combos make it bigger. Hitting a wall is a crash unless the shield is active.
 - Cramped, edge-of-the-seat feel: low close camera, walls rushing past, speed lines, music that rises with speed, a heartbeat at high speed, a jolt on near misses.
@@ -48,16 +48,30 @@ A free browser game you play with your head, built as an experiment and to reach
 
 | Action | Head | Keyboard | Touch |
 | --- | --- | --- | --- |
-| Change lane | Tilt (or lean) left/right | Left/right arrows | Swipe left/right |
+| Pick a lane | Head position: tilted left, straight or right puts you straight into that lane | Left/right arrows | Swipe left/right |
 | Jump | Quick move up | Up arrow | Swipe up |
 | Slide | Quick move down | Down arrow | Swipe down |
 
-- One move per gesture. Keyboard and swipe always work.
+- **Position control (owner's update, 2026-12-31):** head left, centre or right puts the player directly in that lane, so far left to far right is one movement. A small dead zone (enter a side lane at 55% of the tilt threshold, back to centre below 35%, held 60 ms) stops flickering between lanes. Walls that need a two-lane move get extra time. Up = jump and down = slide stay quick gestures.
+- One move per gesture for jump and slide. Keyboard and swipe always work.
 - Guided calibration before the first run, with a practice of each move, and one-tap recalibrate.
 - Auto-pause if the face is lost or the tab is hidden, then 3-2-1 to resume.
 - Hands-free start and restart that can't trigger by accident.
 - Small mirrored webcam window in a corner, with a face marker and arrows that light up. It never covers gameplay and can be hidden or made smaller.
 - Works with glasses and in dim light, with instructions on how to test.
+
+## Music (owner's update, 2026-12-31)
+
+- Vibe: 2016-nostalgia, upbeat (tropical house, future bass). Only music that is free to use in games, including commercially, credited in CREDITS.md. No copyrighted songs.
+  - Chosen: four original tracks composed for this game and played by a synth in code (`src/game3d/music.ts`: Island Hop, Sunset Drive, Lagoon Lights, Skyline Bloom). Nothing third-party, so nothing to license, and no downloads.
+- **Default: one upbeat background track on a smooth loop.**
+- Each clean wall pass plays a musical hit in time with the beat (a chord stab on the next eighth note that climbs with the combo).
+- Music energy rises with speed (a slightly faster tempo, a brighter filter, more instruments, chopped chords), plus the heartbeat at high speed.
+- **Mix mode** (optional toggle, off by default, on the start screen, game over and the pause menu; the choice is remembered):
+  - Every 8 clean passes (`MIX_EVERY` in `src/game3d/music.ts`, easy to change), it blends into the next track: a beat-matched 2-bar crossfade on a bar line with a filter sweep (the old track sweeps down, the new one rises in, plus a noise riser). No hard cuts.
+  - "Add my songs" (only inside Mix mode): players can pick songs from their own device to mix the same way. Tempo and first beat are found on the device (`src/game/bpm.ts`) and the songs are time-stretched to match. Songs are never uploaded.
+- The mute button (and M key) is separate and stays.
+- A pause button (and P or Esc) opens the pause menu.
 
 ## Engagement
 

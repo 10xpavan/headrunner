@@ -1,6 +1,7 @@
 // The 3D game: screens (title, countdown, play, pause, game over), the HUD, head controls, and drawing with Three.js.
 // Game rules live in ../game/world.ts; this file only shows them.
 
+import { MIX_EVERY } from "./music";
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -21,12 +22,18 @@ import { makeZones, ZONE_LENGTH, type Zone } from "./zones";
 import { Audio } from "./audio";
 import { HeadControl, STORE_USE_HEAD } from "./head";
 import { addReportInfo } from "../ui/errors";
+import { MissionTracker, loadMissions, emptyRun, missionText, type Mission, type RunStats } from "../game/missions";
+import { loadShop, buyOrEquip, claimDailyBonus, item, ITEMS, type ShopState, type ItemType } from "../game/shop";
+import { paintShip, frameGeometry } from "./models";
 
 type State = "title" | "countdown" | "playing" | "paused" | "dead";
 type PauseReason = "face" | "away" | "manual";
 
 const STORE_BEST = "nodrunner.best";
 const STORE_TUTORIAL = "nodrunner.tutorialDone";
+const STORE_SHOP = "nodrunner.shop";
+const STORE_MISSIONS = "nodrunner.missions";
+const STORE_BEST_DIST = "nodrunner.bestDistance";
 const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const TRACK_LEN = Z_FAR + 19;
 const COUNTDOWN = 3;
@@ -82,6 +89,16 @@ export class Game {
   private trailColor = new THREE.Color(0x6ff7ff).multiplyScalar(1.6);
   private params = new URLSearchParams(location.search);
   private hud: Record<string, HTMLElement> = {};
+  shop: ShopState = loadShop(localStorage.getItem(STORE_SHOP));
+  missions = new MissionTracker(loadMissions(localStorage.getItem(STORE_MISSIONS)));
+  run: RunStats = emptyRun();
+  private runDone: Mission[] = []; // missions finished this run
+  private missionCheckT = 0;
+  private bestDist = Number(localStorage.getItem(STORE_BEST_DIST) ?? 0) || 0;
+  private bestFlag!: THREE.Group;
+  private bestPassed = false;
+  private rainbow = false;
+  hangarOpen = false;
 
   constructor(private container: HTMLElement) {
     this.best = Number(localStorage.getItem(STORE_BEST) ?? 0) || 0;
@@ -113,6 +130,9 @@ export class Game {
     this.track = makeTrack(TRACK_LEN);
     this.scene.add(this.track.group);
     this.ship = makeShip();
+    this.applyLooks();
+    this.bestFlag = this.makeBestFlag();
+    this.scene.add(this.bestFlag);
     this.scene.add(this.ship.root, this.ship.shadow);
     this.make = makeObjectFactory();
     this.makeGate = makeGateFactory();
@@ -122,9 +142,18 @@ export class Game {
 
     this.buildHud();
     addEventListener("keydown", (e: KeyboardEvent) => {
+      if (e.key === "Escape" && this.hangarOpen) {
+        e.stopImmediatePropagation();
+        this.closeHangar();
+        return;
+      }
       if (e.key === "m" || e.key === "M") {
         e.stopImmediatePropagation();
         this.toggleMute();
+      }
+      if ((e.key === "p" || e.key === "P" || e.key === "Escape") && (this.state === "playing" || this.state === "countdown")) {
+        e.stopImmediatePropagation();
+        this.pause("manual");
       }
     });
     this.controls = new Controls(container);
@@ -133,6 +162,10 @@ export class Game {
     // Head controls: moves go through the same path as keys; face lost pauses; face back counts down and resumes.
     this.head = new HeadControl(document.body);
     this.head.onGesture = (g) => this.controls.emit({ action: g, source: "head" });
+    this.head.onLane = (lane) => {
+      this.controls.lastSource = "head";
+      if (this.state === "playing" && !this.head.wizard.open) this.world.setLane(lane);
+    };
     this.head.onFaceLost = () => {
       if (this.state === "playing" || this.state === "countdown") this.pause("face");
     };
@@ -165,7 +198,8 @@ export class Game {
       #hud .combo{position:absolute;color:#6ff7ff;font-weight:700;text-shadow:0 0 10px #29c8ffcc}
       #hud .best{position:absolute;color:#ffffffaa;font-weight:700}
       #hud .powers{position:absolute;color:#6ff7ff;font-weight:700}
-      #hud .mute{position:absolute;pointer-events:auto;cursor:pointer;background:#ffffff14;color:#fff;border:1px solid #ffffff44;
+      #hud .pausebtn[hidden]{display:none}
+      #hud .mute,#hud .pausebtn{position:absolute;pointer-events:auto;cursor:pointer;background:#ffffff14;color:#fff;border:1px solid #ffffff44;
         border-radius:999px;font:700 12px Orbitron,system-ui,sans-serif;padding:4px 10px}
       #hud .prompt{position:absolute;transform:translate(-50%,-100%);text-align:center;font-weight:700;color:#fff;
         background:#0a0620aa;border:1px solid #ff3fd666;border-radius:999px;padding:8px 18px;max-width:90vw;box-shadow:0 0 18px #ff3fd644}
@@ -181,6 +215,40 @@ export class Game {
         border-radius:999px;padding:10px 18px;border:2px solid #6ff7ff;background:#29c8ff22;box-shadow:0 0 14px #29c8ff55}
       #hud .panel button.primary{border-color:#ff4fd8;background:linear-gradient(90deg,#ff3fa4,#a855f7);box-shadow:0 0 18px #ff3fd688}
       #hud .panel button[hidden]{display:none}
+      #hud .mix{margin:12px auto 0;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
+      #hud .mix[hidden]{display:none}
+      #hud .mix button.on{border-color:#3fffd8;background:linear-gradient(90deg,#0fb39a,#2563eb);box-shadow:0 0 14px #3fffd888}
+      #hud .mix small{flex-basis:100%;font:12px system-ui,sans-serif;color:#cfe;text-shadow:none;opacity:.85}
+      #hud .missions{margin:12px auto 0;max-width:420px;text-align:left;font-family:system-ui,sans-serif;text-shadow:none}
+      #hud .missions:empty{display:none}
+      #hud .missions .head{display:flex;justify-content:space-between;font:700 12px Orbitron,system-ui,sans-serif;color:#ffe066;margin-bottom:6px}
+      #hud .mi{margin:6px 0;font-size:clamp(12px,1.9vmin,15px);color:#e8e4ff}
+      #hud .mi .row{display:flex;justify-content:space-between;gap:10px}
+      #hud .mi .bar{height:6px;border-radius:3px;background:#ffffff1a;margin-top:3px;overflow:hidden}
+      #hud .mi .bar i{display:block;height:100%;background:linear-gradient(90deg,#29c8ff,#ff4fd8);border-radius:3px}
+      #hud .mi.done{color:#7dffb0}
+      #hud .mi .gem{color:#ffe066;white-space:nowrap}
+      #hangar{position:fixed;left:50%;top:6%;transform:translateX(-50%);width:min(640px,94vw);max-height:62vh;overflow:auto;z-index:20;
+        font-family:Orbitron,system-ui,sans-serif;color:#fff;background:linear-gradient(160deg,#1a0c40f2,#0a0620f2);
+        border:2px solid #29c8ff;border-radius:22px;padding:18px 20px;box-shadow:0 0 30px #29c8ff66}
+      #hangar[hidden]{display:none}
+      #hangar h2{margin:0;font-size:22px;letter-spacing:3px;color:#6ff7ff}
+      #hangar .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+      #hangar .gems{color:#ffe066;font-weight:700}
+      #hangar .tabs{display:flex;gap:8px;margin-bottom:12px}
+      #hangar button{cursor:pointer;font:700 13px Orbitron,system-ui,sans-serif;color:#fff;border-radius:999px;padding:8px 14px;
+        border:2px solid #ffffff44;background:#ffffff10}
+      #hangar button.on{border-color:#ff4fd8;background:#ff3fa433}
+      #hangar .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+      #hangar .card{border:2px solid #ffffff22;border-radius:16px;padding:12px;background:#ffffff08;text-align:center}
+      #hangar .card.eq{border-color:#7dffb0;box-shadow:0 0 14px #7dffb055}
+      #hangar .sw{display:flex;justify-content:center;gap:4px;margin:6px 0 8px;height:22px}
+      #hangar .sw i{width:22px;border-radius:6px;display:block}
+      #hangar .name{font-size:13px;margin-bottom:8px}
+      #hangar .card button{width:100%}
+      #hangar .card button.buy{border-color:#ffe066}
+      #hangar .card button:disabled{opacity:.45;cursor:default}
+      #hangar .close{border-color:#6ff7ff}
       #hud .count{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font-weight:900;font-size:clamp(60px,18vmin,160px);
         color:#fff;text-shadow:0 0 24px #ff3fd6,0 0 50px #29c8ff}
       #edgeglow{position:fixed;inset:0;pointer-events:none;opacity:0;will-change:opacity}
@@ -193,19 +261,32 @@ export class Game {
     const hud = document.createElement("div");
     hud.id = "hud";
     hud.innerHTML = `<div class="score"></div><div class="coins"></div><div class="combo"></div><div class="best"></div><div class="powers"></div>
-      <button class="mute" title="Sound on/off (M)"></button>
+      <button class="mute" title="Sound on/off (M)"></button><button class="pausebtn" title="Pause (P or Esc)" hidden>⏸ PAUSE</button>
       <div class="prompt" hidden></div><div class="count" hidden></div>
-      <div class="panel" hidden><h1></h1><p></p><div class="btns">
+      <div class="panel" hidden><h1></h1><p></p><div class="missions"></div><div class="btns">
         <button class="primary" data-act="head">🙂 Play with your head</button>
         <button data-act="keys">⌨ Keyboard / touch</button>
+        <button data-act="hangar">🚀 Hangar</button>
         <button data-act="recal" hidden>⟲ Redo head setup</button>
+      </div><div class="mix" hidden>
+        <button data-act="mix">🎧 Mix mode: OFF</button>
+        <button data-act="songs" hidden>➕ Add my songs</button>
+        <input type="file" accept="audio/*" multiple hidden>
+        <small></small>
       </div></div>`;
     document.body.appendChild(hud);
-    for (const k of ["score", "coins", "combo", "best", "powers", "prompt", "panel", "mute", "count"]) this.hud[k] = hud.querySelector(`.${k}`)!;
+    for (const k of ["score", "coins", "combo", "best", "powers", "prompt", "panel", "mute", "pausebtn", "count"]) this.hud[k] = hud.querySelector(`.${k}`)!;
     this.hud.root = hud;
     this.hud.btnHead = hud.querySelector('[data-act="head"]')!;
     this.hud.btnKeys = hud.querySelector('[data-act="keys"]')!;
     this.hud.btnRecal = hud.querySelector('[data-act="recal"]')!;
+    this.hud.btnHangar = hud.querySelector('[data-act="hangar"]')!;
+    this.hud.missions = hud.querySelector(".missions")!;
+    this.hud.mix = hud.querySelector(".mix")!;
+    this.hud.btnMix = hud.querySelector('[data-act="mix"]')!;
+    this.hud.btnSongs = hud.querySelector('[data-act="songs"]')!;
+    this.hud.mixNote = hud.querySelector(".mix small")!;
+    const fileInput = hud.querySelector(".mix input") as HTMLInputElement;
     const glow = document.createElement("div");
     glow.id = "edgeglow";
     document.body.appendChild(glow);
@@ -219,6 +300,7 @@ export class Game {
       });
     };
     stop(this.hud.mute!, () => this.toggleMute());
+    stop(this.hud.pausebtn!, () => this.pause("manual"));
     stop(this.hud.btnHead!, () => {
       this.audio.unlock();
       if (this.head.active) this.head.stop();
@@ -228,11 +310,51 @@ export class Game {
       this.audio.unlock();
       if (this.state === "title" || this.state === "dead") this.startRun({ tutorial: this.state === "title" ? undefined : false });
     });
+    stop(this.hud.btnHangar!, () => this.openHangar());
+    this.audio.onReady = (m) => (m.onTrack = (name) => this.popup(`♫ ${name}`, "#3fffd8", 0.18));
+    stop(this.hud.btnMix!, () => {
+      this.audio.unlock();
+      this.audio.setMixMode(!this.audio.mixMode);
+      this.updateMixButtons();
+    });
+    stop(this.hud.btnSongs!, () => {
+      this.audio.unlock();
+      fileInput.click();
+    });
+    fileInput.addEventListener("change", () => {
+      const files = fileInput.files;
+      if (!files?.length || !this.audio.music) return;
+      this.hud.mixNote!.textContent = "Reading your songs (on this device only)…";
+      void this.audio.music.addSongs(files).then((n) => {
+        fileInput.value = "";
+        this.mixMessage = n ? "" : "Couldn't play those files. Try MP3, M4A, OGG or WAV.";
+        this.updateMixButtons();
+      });
+    });
     stop(this.hud.btnRecal!, () => {
       this.head.detector.recalibrate();
       this.head.wizard.start();
     });
     this.updateMuteButton();
+    this.updateMixButtons();
+  }
+
+  private mixMessage = "";
+
+  private updateMixButtons(): void {
+    const on = this.audio.mixMode;
+    this.hud.btnMix!.textContent = on ? "🎧 Mix mode: ON" : "🎧 Mix mode: OFF";
+    this.hud.btnMix!.classList.toggle("on", on);
+    this.hud.btnSongs!.hidden = !on;
+    const n = this.audio.music?.songs.length ?? 0;
+    this.hud.mixNote!.textContent =
+      this.mixMessage ||
+      (!on
+        ? ""
+        : n
+          ? `Mixing your ${n} song${n > 1 ? "s" : ""}: a new one blends in every ${MIX_EVERY} clean walls. They stay on this device.`
+          : `A new track blends in every ${MIX_EVERY} clean walls. Add your own songs to mix them instead (they never leave this device).`);
+    this.mixMessage = "";
   }
 
   private toggleMute(): void {
@@ -251,11 +373,15 @@ export class Game {
     p.querySelector("h1")!.textContent = title;
     p.querySelector("p")!.textContent = text;
     (p.querySelector(".btns") as HTMLElement).hidden = !buttons;
+    this.hud.missions!.innerHTML = buttons && (this.state === "title" || this.state === "dead") ? this.missionsHtml() : "";
     this.hud.btnHead!.textContent = this.head.active ? "🙂 Head controls ON (turn off)" : "🙂 Play with your head";
     this.hud.btnHead!.classList.toggle("primary", !this.head.active);
     this.hud.btnKeys!.textContent = this.state === "dead" ? "▶ Play again" : this.head.active ? "▶ Start now" : "⌨ Keyboard / touch";
     this.hud.btnKeys!.classList.toggle("primary", this.head.active);
     this.hud.btnRecal!.hidden = !(this.head.status === "ready");
+    // Mix mode toggle: on the start screen, game over and the pause menu.
+    this.hud.mix!.hidden = !title || !(this.state === "title" || this.state === "dead" || this.state === "paused");
+    if (!this.hud.mix!.hidden) this.updateMixButtons();
   }
 
   private popup(text: string, color: string, yFrac = 0.55): void {
@@ -291,6 +417,7 @@ export class Game {
     put(this.hud.best!, L.hud.x, L.hud.y + 86 * k, 12);
     put(this.hud.powers!, L.hud.x, L.hud.y + 104 * k, 12);
     Object.assign(this.hud.mute!.style, { left: `${L.hud.x}px`, top: `${L.hud.y + 124 * k}px` });
+    Object.assign(this.hud.pausebtn!.style, { left: `${L.hud.x}px`, top: `${L.hud.y + 156 * k}px` });
     put(this.hud.prompt!, L.prompt.x, L.prompt.y, 16);
     this.hud.prompt!.style.maxWidth = `${L.prompt.maxW}px`;
     this.head?.setRects(L.cam, L.camSmall);
@@ -309,6 +436,129 @@ export class Game {
     console.info(`Graphics quality: ${q}`);
   }
 
+  // ---------- looks, missions, hangar
+
+  /** Paint the ship and set the trail from what's equipped in the hangar. */
+  private applyLooks(): void {
+    paintShip(this.ship, item(this.shop.ship).colors as number[]);
+    const tr = item(this.shop.trail).colors;
+    this.rainbow = tr === "rainbow";
+    if (tr !== "rainbow") this.trailColor = new THREE.Color(tr[0]!).multiplyScalar(1.6);
+  }
+
+  private save(): void {
+    localStorage.setItem(STORE_SHOP, JSON.stringify(this.shop));
+    localStorage.setItem(STORE_MISSIONS, JSON.stringify(this.missions.state));
+  }
+
+  /** A gold frame across the tunnel with "YOUR BEST" on it, at your best distance. */
+  private makeBestFlag(): THREE.Group {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(frameGeometry(0.12, 0.12), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd23f).multiplyScalar(1.8) })));
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 96;
+    const x = c.getContext("2d")!;
+    x.font = "900 60px Orbitron, system-ui, sans-serif";
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    x.fillStyle = "#ffe066";
+    x.shadowColor = "#ff9a1f";
+    x.shadowBlur = 16;
+    x.fillText("YOUR BEST", 256, 50);
+    const tex = new THREE.CanvasTexture(c);
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.45), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+    label.position.y = 2.5;
+    g.add(label);
+    g.visible = false;
+    // Redraw once the font has loaded.
+    void document.fonts?.ready.then(() => {
+      x.clearRect(0, 0, 512, 96);
+      x.fillText("YOUR BEST", 256, 50);
+      tex.needsUpdate = true;
+    });
+    return g;
+  }
+
+  private missionsHtml(): string {
+    const rows = this.missions.state.active
+      .map((m) => {
+        const pct = Math.min(100, Math.round((m.progress / m.target) * 100));
+        const prog = m.scope === "total" || this.state === "dead" ? ` (${Math.min(m.progress, m.target)}/${m.target})` : "";
+        return `<div class="mi"><div class="row"><span>${missionText(m)}${prog}</span><span class="gem">+${m.reward} ◆</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>`;
+      })
+      .join("");
+    const done = this.runDone
+      .map((m) => `<div class="mi done"><div class="row"><span>✔ ${missionText(m)}</span><span class="gem">+${m.reward} ◆</span></div></div>`)
+      .join("");
+    return `<div class="head"><span>MISSIONS</span><span>◆ ${this.shop.gems} gems</span></div>${done}${rows}`;
+  }
+
+  private completeMissions(done: Mission[]): void {
+    for (const m of done) {
+      this.shop.gems += m.reward;
+      this.runDone.push(m);
+      if (this.state === "playing") {
+        this.popup(`MISSION DONE! +${m.reward} ◆`, "#ffe066", 0.2);
+        this.audio.powerup();
+      }
+    }
+    if (done.length) this.save();
+  }
+
+  private openHangar(tab: ItemType = "ship"): void {
+    this.hangarOpen = true;
+    let el = document.getElementById("hangar");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "hangar";
+      for (const ev of ["pointerdown", "pointerup", "click", "keydown"]) el.addEventListener(ev, (e) => e.stopPropagation());
+      document.body.appendChild(el);
+    }
+    const render = (t: ItemType) => {
+      const s = this.shop;
+      const cards = ITEMS.filter((i) => i.type === t)
+        .map((i) => {
+          const owned = s.owned.includes(i.id);
+          const equipped = s.ship === i.id || s.trail === i.id;
+          const sw = i.colors === "rainbow"
+            ? ["#ff3fa4", "#ffd23f", "#2bff9a", "#29c8ff", "#a36bff"].map((c) => `<i style="background:${c}"></i>`).join("")
+            : i.colors.map((c) => `<i style="background:#${c.toString(16).padStart(6, "0")}"></i>`).join("");
+          const btn = equipped
+            ? `<button disabled>✔ Equipped</button>`
+            : owned
+              ? `<button data-id="${i.id}">Equip</button>`
+              : `<button class="buy" data-id="${i.id}" ${s.gems < i.price ? "disabled" : ""}>◆ ${i.price}</button>`;
+          return `<div class="card${equipped ? " eq" : ""}"><div class="sw">${sw}</div><div class="name">${i.name}</div>${btn}</div>`;
+        })
+        .join("");
+      el!.innerHTML = `<div class="top"><h2>HANGAR</h2><span class="gems">◆ ${s.gems}</span><button class="close">✕ Close</button></div>
+        <div class="tabs"><button data-tab="ship" class="${t === "ship" ? "on" : ""}">Ships</button><button data-tab="trail" class="${t === "trail" ? "on" : ""}">Trails</button></div>
+        <div class="grid">${cards}</div>`;
+      el!.querySelector(".close")!.addEventListener("click", () => this.closeHangar());
+      el!.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) => b.addEventListener("click", () => render(b.dataset.tab as ItemType)));
+      el!.querySelectorAll<HTMLButtonElement>("[data-id]").forEach((b) =>
+        b.addEventListener("click", () => {
+          const r = buyOrEquip(this.shop, b.dataset.id!);
+          if (r === "bought") this.audio.powerup();
+          this.applyLooks();
+          this.save();
+          render(t);
+        }),
+      );
+    };
+    render(tab);
+    el.hidden = false;
+    this.hud.panel!.hidden = true;
+  }
+
+  private closeHangar(): void {
+    this.hangarOpen = false;
+    const el = document.getElementById("hangar");
+    if (el) el.hidden = true;
+    this.refreshPanel();
+  }
+
   // ---------- states
 
   private inputHint(): string {
@@ -317,6 +567,7 @@ export class Game {
   }
 
   private refreshPanel(): void {
+    if (this.hangarOpen) return;
     if (this.state === "title") this.showTitle();
     else if (this.state === "dead") this.showGameOver();
     else if (this.state === "paused") this.showPaused();
@@ -328,8 +579,8 @@ export class Game {
     const headLine =
       h.status === "loading" ? h.message
       : h.status === "error" ? `⚠ ${h.message}`
-      : h.status === "ready" ? "Head controls on: tilt ← →, nod up to jump, nod down to slide"
-      : "Steer with your head: tilt left or right, nod up or down.";
+      : h.status === "ready" ? "Head controls on: tilt left, keep straight or tilt right to pick a lane. Nod up to jump, down to slide."
+      : "Steer with your head: where your head is picks the lane. Nod up or down to jump and slide.";
     this.setPanel(
       "NOD RUNNER",
       ["Fly through the gaps. Don't hit the walls!", "", headLine, "", this.inputHint(), this.head.active ? "" : "Keys: ← → move   ↑ jump   ↓ slide   M sound"]
@@ -351,13 +602,28 @@ export class Game {
     this.audio.unlock();
     this.newBest = false;
     this.runs++;
+    this.run = emptyRun();
+    this.runDone = [];
+    this.missions.startRun();
+    this.bestPassed = false;
+    const bonus = claimDailyBonus(this.shop);
+    if (bonus) {
+      this.save();
+      setTimeout(() => this.popup(`DAILY BONUS +${bonus} ◆`, "#ffe066", 0.18), 400);
+    }
     this.setPanel("", "");
     console.info(`Run ${this.runs} started (seed ${seed}${wantTutorial ? ", tutorial" : ""})`);
     if (opts.countdown) this.startCountdown();
     else {
       this.state = "playing";
       this.audio.startMusic();
+      this.syncHeadLane();
     }
+  }
+
+  /** With head control, start in the lane your head is in. */
+  private syncHeadLane(): void {
+    if (this.head.status === "ready") this.world.setLane(this.head.lane);
   }
 
   private startCountdown(): void {
@@ -373,6 +639,14 @@ export class Game {
     this.audio.stopMusic();
     const score = this.world.score;
     this.lastPrevBest = this.best;
+    this.syncRun();
+    this.completeMissions(this.missions.endRun(this.run));
+    this.shop.gems += this.world.coins;
+    if (this.world.distance > this.bestDist) {
+      this.bestDist = Math.floor(this.world.distance);
+      localStorage.setItem(STORE_BEST_DIST, String(this.bestDist));
+    }
+    this.save();
     if (score > this.best) {
       this.best = score;
       this.newBest = true;
@@ -391,7 +665,7 @@ export class Game {
       this.newBest ? "NEW BEST!" : "CRASHED!",
       [
         `Score ${score}`,
-        `Gems ${w.coins}   Best combo ${w.bestCombo}   Near misses ${w.nearMisses}`,
+        `Gems +${w.coins + this.runDone.reduce((a, m) => a + m.reward, 0)}   Best combo ${w.bestCombo}   Near misses ${w.nearMisses}`,
         this.newBest ? "" : `Best ${this.lastPrevBest}  (only ${this.lastPrevBest - score} short!)`,
         this.runs % BREAK_EVERY === 0 ? "\nYou've played a while. Rest your neck and eyes for a minute? 🙂" : "",
         "",
@@ -428,7 +702,7 @@ export class Game {
   private onControl(e: ControlEvent): void {
     this.audio.unlock();
     const fromHead = e.source === "head";
-    if (this.head.wizard.open) return;
+    if (this.head.wizard.open || this.hangarOpen) return;
     switch (this.state) {
       case "title":
         // Hands-free start: only a nod up counts, then a 3-2-1 countdown (so it can't start by accident).
@@ -461,6 +735,8 @@ export class Game {
     const dt = Math.min((now - this.last) / 1000, 0.1);
     this.last = now;
     this.frames++;
+    const showPause = this.state === "playing" || this.state === "countdown";
+    if (this.hud.pausebtn!.hidden === showPause) this.hud.pausebtn!.hidden = !showPause;
     if (now - this.fpsStart >= 1000) {
       this.fps = (this.frames * 1000) / (now - this.fpsStart);
       this.frames = 0;
@@ -477,6 +753,12 @@ export class Game {
       }
       for (const e of w.events) this.onEvent(e);
       w.events.length = 0;
+      this.missionCheckT += dt;
+      if (this.missionCheckT > 0.25 && w.alive) {
+        this.missionCheckT = 0;
+        this.syncRun();
+        this.completeMissions(this.missions.update(this.run));
+      }
       if (!w.alive) this.gameOver();
     } else if (this.state === "title") {
       w.distance = (w.distance + dt * 6) % 60;
@@ -487,6 +769,7 @@ export class Game {
       if (n !== before && n > 0) this.audio.tick(false);
       if (this.countdownLeft <= 0) {
         this.state = "playing";
+        this.syncHeadLane();
         this.audio.tick(true);
         this.audio.startMusic();
         this.last = performance.now();
@@ -504,6 +787,17 @@ export class Game {
     else this.renderer.render(this.scene, this.camera);
   }
 
+  /** Copy what the rules know into this run's mission stats. */
+  private syncRun(): void {
+    const w = this.world;
+    this.run.distance = Math.floor(w.distance);
+    this.run.gems = w.coins;
+    this.run.combo = w.bestCombo;
+    this.run.nearMiss = w.nearMisses;
+    this.run.gates = w.gatesCleared;
+    this.run.zone = Math.max(this.run.zone, Math.min(2, Math.floor(w.distance / ZONE_LENGTH)));
+  }
+
   /** If drawing is slow, step down: no glow, then fewer pixels. */
   private adaptQuality(): void {
     if (document.hidden) return;
@@ -519,6 +813,8 @@ export class Game {
     const a = this.audio;
     switch (e.type) {
       case "cleared": {
+        if (e.how === "jump") this.run.jumps++;
+        if (e.how === "slide") this.run.slides++;
         const g = this.gates.get(e.row);
         if (g) {
           g.glowT = 0;
@@ -699,6 +995,18 @@ export class Game {
     const lines = playing ? Math.max(0, Math.min(1, (w.speed - 11) / 10)) : 0;
     this.speedLines.update(dt, playing ? w.speed : 0, REDUCED_MOTION ? lines * 0.4 : lines);
 
+    // Your best distance: a gold frame across the tunnel.
+    const bz = this.bestDist - w.distance;
+    const showFlag = this.state === "playing" && !this.tutorial && this.bestDist > 100;
+    this.bestFlag.visible = showFlag && bz > -6 && bz < Z_FAR;
+    if (this.bestFlag.visible) this.bestFlag.position.z = -bz;
+    if (showFlag && bz < 0 && !this.bestPassed) {
+      this.bestPassed = true;
+      this.popup("NEW BEST DISTANCE!", "#ffe066", 0.22);
+      this.audio.zone();
+    }
+    if (this.rainbow) this.trailColor = new THREE.Color().setHSL((t * 0.6) % 1, 1, 0.6).multiplyScalar(1.6);
+
     this.drawShip(dt, t);
     this.sparks.update(dt);
 
@@ -737,7 +1045,7 @@ export class Game {
   private drawShip(dt: number, t: number): void {
     const w = this.world;
     const s = this.ship;
-    const visible = this.state !== "title";
+    const visible = this.state !== "title" || this.hangarOpen;
     s.root.visible = s.shadow.visible = visible;
     if (!visible) return;
     const x = w.laneX * LANE;

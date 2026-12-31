@@ -226,6 +226,127 @@ async function botStep(page: Page): Promise<string> {
   await ctx.close();
 }
 
+// ---- 3b. Missions, gems, hangar, daily bonus and the "your best" flag.
+{
+  const { page, ctx, errors } = await open("/?seed=4&tutorial=0");
+  await page.evaluate(() => {
+    localStorage.setItem("nodrunner.shop", JSON.stringify({ gems: 200, owned: ["ship-classic", "trail-cyan"], ship: "ship-classic", trail: "trail-cyan", lastBonusDay: "" }));
+    localStorage.setItem("nodrunner.bestDistance", "120");
+  });
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__game?.scene()?.world, null, { timeout: 15000 });
+  await page.waitForTimeout(400);
+  const missionRows = await page.locator("#hud .missions .mi").count();
+  check(missionRows === 3, "title shows three missions", `${missionRows}`);
+  await page.click('[data-act="hangar"]');
+  await page.waitForTimeout(200);
+  check(await page.locator("#hangar").isVisible(), "hangar opens");
+  await page.keyboard.press("Enter"); // must not start a run while the hangar is open
+  check((await state(page)).state === "title", "keys don't start a run while in the hangar");
+  await page.click('#hangar [data-id="ship-mint"]');
+  await page.waitForTimeout(100);
+  const shop = await page.evaluate(() => (window as any).__game.scene().shop);
+  check(shop.ship === "ship-mint" && shop.gems === 50, "buying a ship spends gems and equips it", `${shop.ship} ${shop.gems}`);
+  const tooDear = await page.locator('#hangar [data-id="ship-gold"]').isDisabled();
+  check(tooDear, "items you can't afford can't be bought");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(100);
+  check(!(await page.locator("#hangar").isVisible()), "Escape closes the hangar");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(300);
+  const bonus = await page.evaluate(() => (window as any).__game.scene().shop.gems);
+  check(bonus === 150, "first run of the day gives the daily bonus", `${bonus} gems`);
+  // Fly past the best distance with the shield kept on, then end the run.
+  let flagSeen = false;
+  for (let i = 0; i < 80; i++) {
+    const d = await page.evaluate(() => {
+      const g = (window as any).__game.scene();
+      g.world.shield = true;
+      return g.world.distance as number;
+    });
+    if (await page.evaluate(() => (window as any).__game.scene().bestFlag.visible)) flagSeen = true;
+    if (d > 130) break;
+    await page.waitForTimeout(200);
+  }
+  check(flagSeen, "the YOUR BEST flag appears on the track");
+  const coins = await page.evaluate(() => {
+    const w = (window as any).__game.scene().world;
+    w.coins += 7;
+    w.shield = false;
+    w.alive = false;
+    return w.coins as number;
+  });
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem("nodrunner.shop")!).gems);
+  check(after >= 150 + coins, "gems from the run are saved", `${after}`);
+  check(errors.length === 0, "no browser errors (missions and hangar)", errors.join(" | "));
+  await ctx.close();
+}
+
+// ---- 3c. Music: one looping track by default; optional Mix mode (remembered) with the player's own songs.
+{
+  const { page, ctx, errors } = await open("/?seed=5&tutorial=0");
+  const mixBtn = page.locator('#hud [data-act="mix"]');
+  check(await mixBtn.isVisible(), "Mix mode button is on the start screen");
+  check((await mixBtn.textContent())!.includes("OFF"), "Mix mode is off by default");
+  check(!(await page.locator('#hud [data-act="songs"]').isVisible()), "\"Add my songs\" is hidden until Mix mode is on");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(500);
+  const m0 = await page.evaluate(async () => {
+    const a = (window as any).__game.scene().audio;
+    const w = (window as any).__game.scene().world;
+    const keep = setInterval(() => (w.shield = true), 50); // no crashes during this check
+    for (let i = 0; i < 10; i++) a.pass(i + 1);
+    await new Promise((r) => setTimeout(r, 5000));
+    clearInterval(keep);
+    return { playing: a.music.playing, mixes: a.music.mixes };
+  });
+  check(m0.playing && m0.mixes === 0, "default music plays one track on a loop (no track changes)", JSON.stringify(m0));
+  await page.keyboard.press("p");
+  await page.waitForTimeout(200);
+  check(await mixBtn.isVisible(), "Mix mode button is in the pause menu");
+  await mixBtn.click();
+  await page.waitForTimeout(100);
+  check((await state(page)).state === "paused", "clicking Mix mode doesn't unpause the game");
+  check(await page.locator('#hud [data-act="songs"]').isVisible(), "\"Add my songs\" appears in Mix mode");
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__game?.scene()?.world, null, { timeout: 15000 });
+  check((await mixBtn.textContent())!.includes("ON"), "Mix mode choice is remembered after reload");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(500);
+  const m1 = await page.evaluate(async () => {
+    const a = (window as any).__game.scene().audio;
+    const w = (window as any).__game.scene().world;
+    const keep = setInterval(() => (w.shield = true), 50);
+    for (let i = 0; i < 8; i++) a.pass(i + 1);
+    await new Promise((r) => setTimeout(r, 4000));
+    clearInterval(keep);
+    return { mixes: a.music.mixes, decks: (a.music as any).decks.length };
+  });
+  check(m1.mixes === 1, "Mix mode blends into the next track after 8 clean passes", JSON.stringify(m1));
+  // The player's own song: a made-up 120 BPM drum loop, read on the device and tempo-matched.
+  const song = await page.evaluate(async () => {
+    const rate = 22050, secs = 12, n = rate * secs;
+    const buf = new ArrayBuffer(44 + n * 2);
+    const v = new DataView(buf);
+    const w = (o: number, t: string) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+    v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true);
+    v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) {
+      const t = (i / rate) % 0.5;
+      const x = Math.sin(t * 2 * Math.PI * 60) * Math.exp(-t / 0.03) * 0.8;
+      v.setInt16(44 + i * 2, x * 32767, true);
+    }
+    const m = (window as any).__game.scene().audio.music;
+    const added = await m.addSongs([new File([buf], "my song.wav", { type: "audio/wav" })]);
+    return { added, bpm: m.songs[0]?.bpm, name: m.songs[0]?.name };
+  });
+  check(song.added === 1 && Math.abs(song.bpm - 120) < 2, "your own song loads on the device and its tempo is found", JSON.stringify(song));
+  check(errors.length === 0, "no browser errors (music)", errors.join(" | "));
+  await ctx.close();
+}
+
 // ---- 4. Error panel works on the game page.
 {
   const ctx = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });

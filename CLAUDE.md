@@ -33,7 +33,7 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 ## Tech choices
 
 - TypeScript, Vite (dev server and build), Three.js (3D game, with its bloom post-processing add-on), Bun (package manager, scripts, tests). Font: Orbitron (OFL) from @fontsource.
-- Look (owner's latest update, 2026-12-31): **colourful, polished "real game" theme**, not minimal. Chosen theme: neon hyperspace racer. A sleek ship flies through a neon-grid tunnel; glowing gradient gate panels; gold gems; bloom glow; synthwave music. Cubes and pixel art are dropped. Never use assets, characters or names from existing games.
+- Look (owner's latest update, 2026-12-31): **colourful, polished "real game" theme**, not minimal. Chosen theme: neon hyperspace racer. A sleek ship flies through a neon-grid tunnel; glowing gradient gate panels; gold gems; bloom glow; upbeat tropical-house / future-bass music. Cubes and pixel art are dropped. Never use assets, characters or names from existing games.
 - The camera follows the player's lane smoothly (the view moves left and right with them).
 - Graphics quality adapts by itself: glow (bloom) turns off, then resolution drops, if the frame rate is low. `?quality=low` forces low.
 - Head tracking: MediaPipe Face Landmarker (`@mediapipe/tasks-vision`), running in the browser. The model is in `public/models/`. The wasm files are copied into `public/mediapipe/` by `bun run copy-wasm` (runs on install and on dev and build).
@@ -77,11 +77,20 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 
 ## Head controls (from the brief)
 
-- One move per gesture. Keyboard and swipe always work.
+- **Position control (owner's update, 2026-12-31):** head left, centre or right puts the player directly in that lane (far left to far right is one movement). Dead zone in `src/head/gestures.ts` (`POS_ENTER` 0.55, `POS_LEAVE` 0.35, 60 ms confirm) so it never flickers. The game turns it on (`position: true` in `src/game3d/head.ts`); the head test page still uses one-move-per-tilt. Walls needing a two-lane move get extra time (`World.pickNext`). Up = jump, down = slide stay gestures.
+- One move per gesture for jump and slide. Keyboard and swipe always work.
 - Guided calibration before the first run, with a practice of each move, and one-tap recalibrate.
 - Auto-pause if the face is lost or the tab is hidden, then 3-2-1 to resume.
 - Hands-free start and restart that can't trigger by accident.
 - Must work with glasses and in dim light; tell the owner how to test that.
+
+## Music (owner's update, 2026-12-31)
+
+- 2016-nostalgia upbeat vibe (tropical house, future bass). Only tracks free for games incl. commercial use, credited in CREDITS.md; no copyrighted songs. Chosen: original tracks synthesised in code (`src/game3d/music.ts`).
+- Default: one upbeat track on a smooth loop.
+- Each clean wall pass plays a musical hit on the beat. Energy rises with speed.
+- **Mix mode** toggle (off by default; start screen, game over and pause menu; remembered in `nodrunner.mixMode`): every `MIX_EVERY` (8) clean passes, a beat-matched crossfade with a filter sweep into the next track, never a hard cut. "Add my songs" lives inside Mix mode: the player's own files are decoded and tempo-matched on the device (`src/game/bpm.ts`) and never uploaded.
+- Keep the separate mute button (M key). Pause button and P/Esc open the pause menu.
 
 ## Privacy and safety (from the spec)
 

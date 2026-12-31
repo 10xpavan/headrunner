@@ -19,11 +19,20 @@ export interface GestureSettings {
   mode: LateralMode;
   /** 0.5 (needs big moves) .. 2 (tiny moves). Scales the left/right thresholds. */
   sensitivity: number;
+  /** Position control: head left/centre/right puts you in that lane. Off = one lane per tilt gesture. */
+  position?: boolean;
   /** Same scale, for jump and slide. */
   vertSensitivity: number;
 }
 
-export const DEFAULT_SETTINGS: GestureSettings = { mode: "tilt", sensitivity: 1, vertSensitivity: 1 };
+export const DEFAULT_SETTINGS: GestureSettings = { mode: "tilt", sensitivity: 1, vertSensitivity: 1, position: false };
+
+// Position control (the game's default): where the head is picks the lane directly.
+// Enter a side lane past 55% of the gesture threshold; come back to the centre lane below 35%.
+// The gap between the two is the dead zone that stops flickering between lanes.
+export const POS_ENTER = 0.55;
+export const POS_LEAVE = 0.35;
+const POS_CONFIRM_MS = 60; // a new lane must hold this long
 
 // Base thresholds at sensitivity 1. Distances are in "eye widths" so they work at any distance from the camera.
 const TILT_DEG = 13;
@@ -92,9 +101,13 @@ export class GestureDetector {
   private lateralRelease = { t: -Infinity, from: "none" as "none" | "left" | "right" };
   private vertRelease = { t: -Infinity, from: "none" as "none" | "up" | "down" };
   private lastT = -Infinity;
-  private history: { t: number; vert: number }[] = [];
+  private history: { t: number; vert: number; lean: number }[] = [];
   private speeds: { t: number; v: number }[] = [];
   private hold: { t: number; f: Features } | null = null;
+  /** Position control: the lane the head is in (-1 left, 0 centre, 1 right). */
+  lane = 0;
+  private laneCandidate = 0;
+  private laneCandidateT = 0;
   debug: GestureDebug = {
     tracking: false,
     calibrated: false,
@@ -120,6 +133,7 @@ export class GestureDetector {
     this.history = [];
     this.speeds = [];
     this.debug.calibrated = false;
+    this.lane = this.laneCandidate = 0;
   }
 
   /** Clear moves in progress but keep the resting position (e.g. after the tracker switches device). */
@@ -178,7 +192,7 @@ export class GestureDetector {
     const vert = (f.y - b.y) / eye;
 
     // Vertical speed over the last ~120 ms.
-    this.history.push({ t: s.t, vert });
+    this.history.push({ t: s.t, vert, lean });
     while (this.history.length > 2 && s.t - this.history[0]!.t > 120) this.history.shift();
     const h0 = this.history[0]!;
     const span = s.t - h0.t;
@@ -197,12 +211,33 @@ export class GestureDetector {
       vertThreshold: vertThr,
     });
 
-    // ---- Left / right: fire once when the threshold is crossed, then wait for a return towards rest.
     const lateral = this.settings.mode === "tilt" ? tilt / tiltThr : lean / leanThr; // 1 = threshold
+    const position = !!this.settings.position;
+    if (position) {
+      // ---- Position control: pick the lane from where the head is, with a dead zone and a short confirm.
+      let want = this.lane;
+      if (lateral <= -POS_ENTER) want = -1;
+      else if (lateral >= POS_ENTER) want = 1;
+      else if (Math.abs(lateral) <= POS_LEAVE) want = 0;
+      if (want !== this.laneCandidate) {
+        this.laneCandidate = want;
+        this.laneCandidateT = s.t;
+      }
+      if (want !== this.lane && s.t - this.laneCandidateT >= POS_CONFIRM_MS) {
+        // Entering a side lane also counts as a "left"/"right" move (for practice and the camera window).
+        if (want === -1) out.push("left");
+        if (want === 1) out.push("right");
+        this.lane = want;
+        this.lastLateralGestureT = s.t;
+      }
+    }
+    // ---- Left / right gestures: fire once when the threshold is crossed, then wait for a return towards rest.
     const bouncing = s.t - this.lateralRelease.t < BOUNCE_MS;
     const needLeft = bouncing && this.lateralRelease.from === "right" ? BOUNCE_FACTOR : 1;
     const needRight = bouncing && this.lateralRelease.from === "left" ? BOUNCE_FACTOR : 1;
-    if (this.lateralLatch === "none") {
+    if (position) {
+      // (lanes handled above)
+    } else if (this.lateralLatch === "none") {
       if (lateral <= -needLeft) {
         out.push("left");
         this.lateralLatch = "left";
@@ -218,7 +253,9 @@ export class GestureDetector {
     }
 
     // ---- Jump / slide: a quick vertical move past the threshold. Must be mostly vertical, not a lean.
-    const vertDominant = Math.abs(vert) > Math.abs(lean) * 0.8;
+    // With position control the head may rest off to one side, so compare with sideways movement just now.
+    const leanNow = position ? lean - h0.lean : lean;
+    const vertDominant = Math.abs(vert) > Math.abs(leanNow) * 0.8;
     const sinceVert = s.t - this.lastVertGestureT;
     const vBouncing = s.t - this.vertRelease.t < BOUNCE_MS;
     const needUp = vBouncing && this.vertRelease.from === "down" ? BOUNCE_FACTOR : 1;
@@ -248,8 +285,12 @@ export class GestureDetector {
       Math.abs(f.x - h.f.x) / eye < 0.08 &&
       Math.abs(f.y - h.f.y) / eye < 0.08;
     if (!steady) this.hold = { t: s.t, f };
-    else if (s.t - h.t > HOLD_ADOPT_MS && (Math.abs(lateral) >= RELEASE || Math.abs(vert) >= vertThr * RELEASE)) {
-      this.base = { ...f };
+    else if (
+      s.t - h.t > HOLD_ADOPT_MS &&
+      // With position control, holding a side lane is normal; only a stuck up/down rest is healed.
+      ((!position && Math.abs(lateral) >= RELEASE) || Math.abs(vert) >= vertThr * RELEASE)
+    ) {
+      this.base = position ? { ...b, y: f.y, eye: f.eye } : { ...f };
       this.lateralLatch = "none";
       this.vertLatch = "none";
       this.lateralRelease = { t: -Infinity, from: "none" };
@@ -271,9 +312,13 @@ export class GestureDetector {
       s.t - this.lastLateralGestureT > 800;
     if (still && dt > 0) {
       const a = Math.min(1, dt / BASELINE_ADAPT_MS);
-      b.x += (f.x - b.x) * a;
+      // With position control, only follow sideways drift while in the centre lane's quiet zone,
+      // so holding a side lane never slowly turns into "centre".
+      if (!position || (this.lane === 0 && Math.abs(lateral) < POS_LEAVE)) {
+        b.x += (f.x - b.x) * a;
+        b.tilt += (f.tilt - b.tilt) * a;
+      }
       b.y += (f.y - b.y) * a;
-      b.tilt += (f.tilt - b.tilt) * a;
       b.eye += (f.eye - b.eye) * a;
     }
 

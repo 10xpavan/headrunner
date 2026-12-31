@@ -20,7 +20,7 @@ const STEPS: Step[] = [
     text: {
       keyboard: "Press ← or → to move into the opening",
       touch: "Swipe left or right to move into the opening",
-      head: "Tilt your head left or right to move into the opening",
+      head: "Tilt your head towards the opening and hold it there",
     },
     setup: (w) => w.spawnGate(w.lane === 1 ? 0 : w.lane + 1, "gap", D).map((o) => o.id),
   },
@@ -45,9 +45,9 @@ const STEPS: Step[] = [
   {
     id: "coins",
     text: {
-      keyboard: "Collect coins! Shields and magnets help too",
-      touch: "Collect coins! Shields and magnets help too",
-      head: "Collect coins! Shields and magnets help too",
+      keyboard: "Collect gems! Shields and magnets help too",
+      touch: "Collect gems! Shields and magnets help too",
+      head: "Collect gems! Shields and magnets help too",
     },
     setup: (w) => {
       const ids: number[] = [];

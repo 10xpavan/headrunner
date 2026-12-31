@@ -235,3 +235,44 @@ test("a resting position stuck far off-centre heals itself after holding still",
   // Sitting straight first reads as one left (0 is 16 left of the bad rest); after 4 s it heals and both work.
   expect(r).toEqual(["left", "right", "left"]);
 });
+
+// ---- Position control (the game's default)
+
+function lanesOver(det: GestureDetector, steps: [number, Pose][]): number[] {
+  const seen: number[] = [];
+  let t = 0;
+  for (const [dur, p] of steps)
+    for (const end = t + dur; t < end; t += 33) {
+      det.update(face(t, p.cx ?? 0.5, p.cy ?? 0.45, p.tilt ?? 0));
+      if (seen[seen.length - 1] !== det.lane) seen.push(det.lane);
+    }
+  return seen;
+}
+
+test("position control: head left, centre or right picks the lane directly", () => {
+  const d = new GestureDetector({ mode: "tilt", position: true });
+  // Far left to far right in one movement, without stopping in the middle.
+  const lanes = lanesOver(d, [[500, {}], [600, { tilt: -10 }], [600, { tilt: 0 }], [600, { tilt: 10 }], [600, { tilt: -10 }]]);
+  expect(lanes).toEqual([0, -1, 0, 1, -1]);
+});
+
+test("position control: holding a side lane stays there (no drift back to centre)", () => {
+  const d = new GestureDetector({ mode: "tilt", position: true });
+  lanesOver(d, [[500, {}], [8000, { tilt: 9 }]]);
+  expect(d.lane).toBe(1);
+});
+
+test("position control: wobbling near the edge of a lane does not flicker", () => {
+  const d = new GestureDetector({ mode: "tilt", position: true });
+  const steps: [number, Pose][] = [[500, {}]];
+  for (let i = 0; i < 12; i++) steps.push([150, { tilt: i % 2 ? 5.5 : 8.5 }]);
+  const lanes = lanesOver(d, steps);
+  expect(lanes).toEqual([0, 1]);
+});
+
+test("position control: jump and slide still work while holding a side lane", () => {
+  const d = new GestureDetector({ mode: "tilt", position: true });
+  const moves = run(d, [[500, {}], [600, { tilt: -10 }], [200, { tilt: -10, cy: 0.33 }], [700, { tilt: -10 }], [200, { tilt: -10, cy: 0.57 }], [700, { tilt: -10 }]]).map((e) => e.g);
+  expect(moves).toEqual(["left", "jump", "slide"]);
+  expect(d.lane).toBe(-1);
+});

@@ -9,16 +9,16 @@ No install, no sign-up, no controller: open a link, allow the camera, and play. 
 ## How it works
 
 - Your webcam is read by [MediaPipe Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker), which runs **entirely in your browser**.
-- A small gesture detector turns face movement into game moves: tilt left/right, quick move up or down. It ignores slow drifts like slouching and only fires once per move.
+- Where your head is picks your lane: tilt left, keep straight or tilt right. A quick move up jumps and a quick move down slides. Slow drifts like slouching are ignored.
 - **Your camera video never leaves your device.** Nothing is recorded or uploaded.
 
 ## Roadmap
 
 1. ✅ Head controls, guided calibration and webcam window.
-2. ✅ 3D neon tunnel racer with keyboard and swipe: walls with one opening, glowing clean passes, combos, synthwave music, three zones.
-3. ✅ Head controls in the game, hands-free start, auto-pause when your face is lost. Being tested now.
-4. Art, chiptune music, sound and effects.
-5. Missions, unlockable skins and trails, combos.
+2. ✅ 3D neon tunnel racer with keyboard and swipe: walls with one opening, glowing clean passes, combos, three zones.
+3. ✅ Head controls in the game (head position picks the lane), hands-free start, auto-pause when your face is lost.
+4. ✅ Art, sound and effects. Original upbeat tropical-house / future-bass music; every clean pass plays a hit on the beat. Optional **Mix mode** blends into a new track every 8 clean passes, and can mix songs from your own device (they never leave it).
+5. ✅ Missions, a hangar of unlockable ships and trails, near-miss combos, a "your best" flag and a daily gem bonus. Being tested now.
 6. Online: weekly and all-time leaderboard, daily challenge, shareable score cards.
 
 The full plan is in [spec.md](spec.md).

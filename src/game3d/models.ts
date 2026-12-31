@@ -339,6 +339,18 @@ export interface Ship {
   bubble: THREE.Mesh;
   magnetRing: THREE.Mesh;
   shadow: THREE.Mesh;
+  mats: { hull: THREE.MeshPhongMaterial; wings: THREE.MeshPhongMaterial; glass: THREE.MeshPhongMaterial; glow: THREE.MeshBasicMaterial[] };
+}
+
+/** Repaint the ship: [hull, wings, glass, engine glow]. */
+export function paintShip(s: Ship, colors: number[]): void {
+  const [hull, wings, glass, glow] = colors as [number, number, number, number];
+  s.mats.hull.color.setHex(hull);
+  s.mats.wings.color.setHex(wings);
+  s.mats.wings.emissive.setHex(wings).multiplyScalar(0.18);
+  s.mats.glass.color.setHex(glass);
+  s.mats.glass.emissive.setHex(glass).multiplyScalar(0.25);
+  for (const m of s.mats.glow) m.color.setHex(glow).multiplyScalar(2.2);
 }
 
 /** A sleek little racing ship, seen from behind: white and hot pink with cyan glass and glowing engines. */
@@ -372,6 +384,7 @@ export function makeShip(): Ship {
   const wingGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 1 });
   wingGeo.rotateX(Math.PI / 2);
   const tipMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x6ff7ff).multiplyScalar(2) });
+  const glowMats: THREE.MeshBasicMaterial[] = [tipMat];
   for (const side of [-1, 1]) {
     const wing = new THREE.Mesh(wingGeo, pink);
     wing.scale.x = side;
@@ -399,6 +412,7 @@ export function makeShip(): Ship {
         color: new THREE.Color(0x6ff7ff).multiplyScalar(2.2), transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending,
       }),
     );
+    glowMats.push(flame.material as THREE.MeshBasicMaterial);
     flame.position.set(0.12 * side, -0.02, 0.56);
     body.add(flame);
     flames.push(flame);
@@ -424,7 +438,7 @@ export function makeShip(): Ship {
     new THREE.MeshBasicMaterial({ map: softGlowTexture(), color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false }),
   );
   shadow.rotation.x = -Math.PI / 2;
-  return { root, body, flames, engines, bubble, magnetRing, shadow };
+  return { root, body, flames, engines, bubble, magnetRing, shadow, mats: { hull: white, wings: pink, glass, glow: glowMats } };
 }
 
 // ---------- Pickups

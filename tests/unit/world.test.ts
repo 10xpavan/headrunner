@@ -247,3 +247,26 @@ test("clean passes build a combo and multiplier; a shielded crash resets it", ()
   step(w, 0.6);
   expect(w.combo).toBe(0);
 });
+
+test("a near miss also adds to the combo", () => {
+  const w = quiet();
+  w.spawnGate(1, "gap", 2.2);
+  // Change lane at the last moment: a near miss and a clean pass.
+  step(w, 2.2 / w.speed - 0.1);
+  w.act("right");
+  step(w, 0.5);
+  expect(w.nearMisses).toBe(1);
+  expect(w.combo).toBe(2);
+});
+
+test("position control can jump straight from one side lane to the other", () => {
+  const w = quiet();
+  w.setLane(-1);
+  step(w, 0.5);
+  expect(w.laneX).toBe(-1);
+  w.setLane(1);
+  step(w, 0.5);
+  expect(w.laneX).toBe(1);
+  w.setLane(5);
+  expect(w.lane).toBe(1);
+});

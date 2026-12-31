@@ -2,6 +2,13 @@
 
 ## Current state (updated 2026-12-31, after the complete brief)
 
+**Stage 5 (missions, unlocks, combos): built, waiting for the owner to test.** `src/game/missions.ts` (3 missions that refresh and get harder), `src/game/shop.ts` (gems, hangar of 5 ships and 5 trails, daily bonus +100), near misses add to the combo, gold "YOUR BEST" flag on the track. Checks in scripts/e2e-game.ts section 3b.
+
+**Owner's update (same day): position control and new music. Built, waiting for the owner to test.**
+- Head position picks the lane (left / centre / right, dead zone, extra time before two-lane walls). Unit tested in tests/unit/gestures.test.ts.
+- Music: original tropical-house / future-bass tracks in `src/game3d/music.ts`; one track loops by default; beat-timed hit on each clean pass; optional Mix mode (remembered) crossfades every `MIX_EVERY` = 8 clean passes and can mix the player's own songs (tempo found on the device by `src/game/bpm.ts`). Pause button + P/Esc. Checks in scripts/e2e-game.ts section 3c.
+- Note: the "stays smooth" browser check uses a software renderer, so it dips under 30 fps when the computer is busy (it read 26 to 45 on a loaded machine, music on or off).
+
 **New stage 1 (head controls, calibration, webcam window): built and tested.**
 - `src/head/camwindow.ts`: mirrored webcam window with a face marker, arrows that light up, a face-lost warning, a "bit dark" tip (brightness check once a second), and recentre, smaller and hide buttons.
 - `src/head/calibration.ts`: guided calibration (find face, hold still, practise left, right, up, down), "Make it easier" after 7 s, remembered in localStorage (`nodrunner.calibrated`).

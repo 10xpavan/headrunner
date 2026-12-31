@@ -155,6 +155,18 @@ export class World {
     return this.slideT >= 0;
   }
 
+  /** Position control: go straight to a lane (-1, 0, 1), crossing the middle if needed. */
+  setLane(target: number): void {
+    if (!this.alive) return;
+    target = Math.max(-1, Math.min(1, Math.round(target)));
+    if (target === this.lane) return;
+    const dir = target < this.lane ? -1 : 1;
+    this.laneBefore = Math.round(this.laneX);
+    this.lane = target;
+    this.lastLaneChangeT = this.time;
+    this.events.push({ type: "lane", dir });
+  }
+
   act(a: Action): void {
     if (!this.alive) return;
     switch (a) {
@@ -332,6 +344,9 @@ export class World {
 
   private nearMiss(): void {
     this.nearMisses++;
+    // Near misses count towards your combo too (a risky, stylish move).
+    this.combo++;
+    this.bestCombo = Math.max(this.bestCombo, this.combo);
     this.bonus += NEAR_MISS_POINTS;
     this.events.push({ type: "nearMiss", points: NEAR_MISS_POINTS });
   }
@@ -357,7 +372,7 @@ export class World {
       const shift = Math.abs(this.next.open - cur.open);
       const progress = Math.min(1, this.distance / 4000);
       let seconds = 1.6 - 0.4 * progress + this.rng.range(0, 0.3);
-      if (shift === 2) seconds += 0.3;
+      if (shift === 2) seconds += 0.45; // a two-lane move gets extra time
       if (shift > 0 && this.next.kind !== "gap") seconds += 0.15;
       const gap = Math.max(10, this.speed / this.speedScale) * seconds;
       this.decorate(z, gap, this.next);

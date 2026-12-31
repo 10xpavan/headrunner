@@ -1,36 +1,38 @@
-// Synthwave music and sound effects, synthesised in the browser (original, no audio files to download).
-// Music speeds up with the run; a heartbeat fades in at high speed.
+// Sound effects and the heartbeat, synthesised in the browser (original, no audio files to download).
+// Music lives in music.ts; this file creates it once sound is allowed.
+
+import { Music } from "./music";
 
 const STORE_MUTED = "nodrunner.muted";
+const STORE_MIX = "nodrunner.mixMode";
 
 type Wave = OscillatorType;
-
-// A cheerful original progression (C, A minor, F, G), one chord per bar of 8 steps.
-const CHORDS = [
-  [48, 52, 55, 60],
-  [45, 48, 52, 57],
-  [41, 45, 48, 53],
-  [43, 47, 50, 55],
-];
-const ARP = [0, 1, 2, 3, 2, 1, 2, 3];
-const LEAD = [72, -1, 76, 79, 77, -1, 76, 74, 72, -1, 69, 72, 74, -1, 71, 67];
 
 const hz = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
 
 export class Audio {
   muted = localStorage.getItem(STORE_MUTED) === "1";
+  /** Mix mode (off by default): a new track blends in every few clean passes. Remembered. */
+  mixMode = localStorage.getItem(STORE_MIX) === "1";
+  music: Music | null = null;
+  /** Called once the music engine exists (after the first tap or key). */
+  onReady: (m: Music) => void = () => {};
   private ctx: AudioContext | null = null;
   private master!: GainNode;
-  private musicGain!: GainNode;
-  private filter: BiquadFilterNode | null = null;
   private sfxGain!: GainNode;
   private noise!: AudioBuffer;
-  private playing = false;
-  private step = 0;
-  private nextStepAt = 0;
+  private wantMusic = false;
   private nextBeatAt = 0;
+  private _intensity = 0;
+
   /** 0 = start speed, 1 = top speed. */
-  intensity = 0;
+  get intensity(): number {
+    return this._intensity;
+  }
+  set intensity(v: number) {
+    this._intensity = v;
+    if (this.music) this.music.energy = v;
+  }
 
   /** Browsers only allow sound after the player presses something, so call this from an input event. */
   unlock(): void {
@@ -42,14 +44,6 @@ export class Audio {
         this.master = this.ctx.createGain();
         this.master.gain.value = this.muted ? 0 : 0.5;
         this.master.connect(this.ctx.destination);
-        this.musicGain = this.ctx.createGain();
-        this.musicGain.gain.value = 0.3;
-        // Synthwave warmth: the music runs through a filter that opens up as you go faster.
-        this.filter = this.ctx.createBiquadFilter();
-        this.filter.type = "lowpass";
-        this.filter.frequency.value = 1400;
-        this.filter.Q.value = 2;
-        this.musicGain.connect(this.filter).connect(this.master);
         this.sfxGain = this.ctx.createGain();
         this.sfxGain.gain.value = 0.7;
         this.sfxGain.connect(this.master);
@@ -57,7 +51,11 @@ export class Audio {
         this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
         const d = this.noise.getChannelData(0);
         for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-        setInterval(() => this.schedule(), 50);
+        this.music = new Music(this.ctx, this.master, this.noise);
+        this.music.mixMode = this.mixMode;
+        this.onReady(this.music);
+        setInterval(() => this.scheduleHeartbeat(), 50);
+        if (this.wantMusic) this.music.start();
       }
       if (this.ctx.state === "suspended") void this.ctx.resume();
     } catch (e) {
@@ -72,58 +70,34 @@ export class Audio {
     if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.5, this.ctx.currentTime, 0.05);
   }
 
+  setMixMode(on: boolean): void {
+    this.mixMode = on;
+    localStorage.setItem(STORE_MIX, on ? "1" : "0");
+    this.music?.setMixMode(on);
+  }
+
   startMusic(): void {
-    if (!this.ctx) return;
-    this.playing = true;
-    this.step = 0;
-    this.nextStepAt = this.ctx.currentTime + 0.05;
-    this.nextBeatAt = this.ctx.currentTime + 0.5;
+    this.wantMusic = true;
+    this.music?.start();
+    if (this.ctx) this.nextBeatAt = this.ctx.currentTime + 0.5;
   }
 
   stopMusic(): void {
-    this.playing = false;
+    this.wantMusic = false;
+    this.music?.stop();
   }
 
-  // ---- music scheduler (looks a little ahead so timing stays steady)
-
-  private schedule(): void {
+  /** Heartbeat: fades in above 60% speed, beating faster as you go faster. */
+  private scheduleHeartbeat(): void {
     const c = this.ctx;
-    if (!c || !this.playing || this.muted) return;
-    const bpm = 112 + this.intensity * 44; // rises with speed
-    if (this.filter) this.filter.frequency.setTargetAtTime(1400 + this.intensity * 4200, c.currentTime, 0.3);
-    const stepLen = 60 / bpm / 2; // eighth notes
-    while (this.nextStepAt < c.currentTime + 0.15) {
-      this.playStep(this.step, this.nextStepAt, stepLen);
-      this.step++;
-      this.nextStepAt += stepLen;
-    }
-    // Heartbeat: fades in above 60% speed, beating faster as you go faster.
-    if (this.intensity > 0.6) {
+    if (!c || !this.wantMusic || this.muted) return;
+    if (this._intensity > 0.6) {
       while (this.nextBeatAt < c.currentTime + 0.15) {
-        const level = (this.intensity - 0.6) / 0.4;
+        const level = (this._intensity - 0.6) / 0.4;
         this.heartbeat(this.nextBeatAt, 0.25 + level * 0.45);
         this.nextBeatAt += 60 / (80 + level * 50);
       }
     } else this.nextBeatAt = c.currentTime + 0.2;
-  }
-
-  private playStep(i: number, t: number, len: number): void {
-    const bar = Math.floor(i / 8) % CHORDS.length;
-    const chord = CHORDS[bar]!;
-    const s = i % 8;
-    // Bass on the beat.
-    this.tone(hz(chord[0]! - 12), t, len * 0.9, "sawtooth", 0.22, this.musicGain);
-    // Arpeggio.
-    this.tone(hz(chord[ARP[s]!]! + 12), t, len * 0.9, "square", 0.07, this.musicGain);
-    // Lead melody comes in as the run gets faster.
-    if (this.intensity > 0.25) {
-      const n = LEAD[i % LEAD.length]!;
-      if (n > 0) this.tone(hz(n), t, len * 2, "sine", 0.07 + this.intensity * 0.05, this.musicGain);
-    }
-    // Hi-hat at higher speed, kick on beats.
-    if (this.intensity > 0.45 && s % 2 === 1) this.hit(t, 0.03, 0.04, 8000, this.musicGain);
-    if (s % 4 === 0) this.kick(t, 0.55);
-    if (s % 8 === 4) this.hit(t, 0.12, 0.12, 1800, this.musicGain, 900); // snare
   }
 
   // ---- building blocks
@@ -160,7 +134,7 @@ export class Audio {
   }
 
   private kick(t: number, vol: number): void {
-    this.tone(150, t, 0.12, "sine", vol, this.musicGain, 45);
+    this.tone(150, t, 0.12, "sine", vol, this.sfxGain, 45);
   }
 
   private heartbeat(t: number, vol: number): void {
@@ -174,13 +148,14 @@ export class Audio {
 
   // ---- sound effects
 
-  /** Clean pass through an opening: a bright rising chime, higher with bigger combos. */
+  /** Clean pass: the music plays a hit on the beat (and counts towards the next track in Mix mode). */
   pass(combo: number): void {
-    const t = this.now();
-    if (t === null) return;
-    const base = 72 + Math.min(combo, 12);
-    [0, 7, 12].forEach((d, i) => this.tone(hz(base + d), t + i * 0.05, 0.35, "sine", 0.18, this.sfxGain));
-    this.tone(hz(base + 19), t + 0.12, 0.5, "triangle", 0.07, this.sfxGain);
+    if (this.now() === null) return;
+    if (this.music?.playing) this.music.cleanPass(combo);
+    else {
+      const t = this.now()!;
+      [0, 7, 12].forEach((d, i) => this.tone(hz(76 + Math.min(combo, 12) + d), t + i * 0.04, 0.25, "triangle", 0.14, this.sfxGain));
+    }
   }
 
   coin(): void {

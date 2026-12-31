@@ -26,8 +26,11 @@ export class HeadControl {
   private foundSince = 0;
   private params = new URLSearchParams(location.search);
 
-  /** A move was made (only when not calibrating). */
+  /** A move was made (only when not calibrating). With position control, only jump and slide come here. */
   onGesture: (g: Gesture) => void = () => {};
+  /** Position control: the head moved into another lane (-1, 0, 1). */
+  onLane: (lane: number) => void = () => {};
+  private lastLane = 0;
   /** The face has been missing for half a second. */
   onFaceLost: () => void = () => {};
   /** The face has been back and steady for a moment. */
@@ -45,6 +48,7 @@ export class HeadControl {
       mode: saved.mode ?? "tilt",
       sensitivity: saved.sensitivity ?? 1,
       vertSensitivity: saved.vertSensitivity ?? 1,
+      position: true, // the game steers by head position: left, centre or right puts you in that lane
     });
     this.cam = new CamWindow(parent, this.video);
     this.cam.setEnabled(false);
@@ -81,7 +85,11 @@ export class HeadControl {
       for (const g of fired) {
         this.moves++;
         this.cam.flash(g);
-        this.onGesture(g);
+        if (g === "jump" || g === "slide") this.onGesture(g);
+      }
+      if (this.detector.lane !== this.lastLane) {
+        this.lastLane = this.detector.lane;
+        this.onLane(this.lastLane);
       }
     };
     addReportInfo(() => ({ head: {
@@ -93,6 +101,11 @@ export class HeadControl {
       camWindow: this.cam.size,
       brightness: Math.round(this.cam.brightness),
     } }));
+  }
+
+  /** The lane the head is in right now. */
+  get lane(): number {
+    return this.detector.lane;
   }
 
   get active(): boolean {
