@@ -1,14 +1,19 @@
-// The music: original tropical-house and future-bass tracks, played by a synth written in code (no song
-// files, no licences needed). Everything runs on one beat clock, so wall-pass hits land on the beat and
-// Mix mode crossfades are beat-matched. The player's own songs (Mix mode only) are decoded and played
-// on the device and never uploaded.
+// The music. Plays free tracks (src/game3d/tracks.ts) or, if the player has added any, only their own songs
+// (kept on this device, never uploaded). One beat clock drives everything, so each clean wall pass lands a hit
+// on the beat and Mashup crossfades are beat-matched. Default: one track on a smooth loop (it crossfades into
+// its own start). Mashup mode: every MIX_EVERY clean passes it blends into the next track.
+// A small synth track (made in code) plays only while the first file is still loading.
 
 import { detectTempo } from "../game/bpm";
+import { songStore } from "./songstore";
+import { FREE_TRACKS } from "./tracks";
 
-/** Mix mode: clean passes between track changes. Change this number to change how often it mixes. */
+/** Mashup: clean passes between track changes. Change this number to change how often it mixes. */
 export const MIX_EVERY = 8;
 /** How long a crossfade lasts, in bars. */
 const MIX_BARS = 2;
+/** Tempos closer than this ratio are beat-matched by nudging speed; further apart, each keeps its own tempo. */
+const MATCH_RANGE = 0.07;
 
 type Style = "tropical" | "future";
 
@@ -22,15 +27,21 @@ interface SynthTrack {
   lead: (number | null)[]; // 32 sixteenths (2 bars), semitones above root + 12
 }
 
-export interface SongTrack {
+/** A track from an audio file: a built-in free track or one of the player's own songs. */
+export interface FileTrack {
   kind: "song";
   name: string;
-  buffer: AudioBuffer;
-  bpm: number;
-  offset: number; // seconds to the first beat
+  credit?: string;
+  own: boolean;
+  bpm?: number; // known or found on load
+  offset?: number; // seconds to the first beat, found on load
+  buffer?: AudioBuffer; // decoded only while needed (decoded audio is large)
+  load: () => Promise<ArrayBuffer>;
+  loading?: Promise<boolean>;
+  failed?: boolean;
 }
 
-type Track = SynthTrack | SongTrack;
+type Track = SynthTrack | FileTrack;
 
 const _ = null;
 export const TRACKS: SynthTrack[] = [
@@ -58,6 +69,10 @@ export const TRACKS: SynthTrack[] = [
 
 const hz = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
 
+
+/** Plays only while the first track file is still loading. */
+const FALLBACK: SynthTrack = TRACKS[0]!;
+
 /** One track playing through its own filters and volume, so two can blend. */
 interface Deck {
   track: Track;
@@ -67,26 +82,34 @@ interface Deck {
   lp: BiquadFilterNode; // transition sweep (outgoing)
   hp: BiquadFilterNode; // transition sweep (incoming)
   gain: GainNode;
-  source?: AudioBufferSourceNode; // the player's own song
+  source?: AudioBufferSourceNode;
+  t0: number; // when its first beat plays
+  endAt: number; // when its file runs out (Infinity for synth)
+  free: boolean; // plays at its own speed (tempo too far to match)
 }
 
 export class Music {
   /** 0 = start speed, 1 = top speed. */
   energy = 0;
   mixMode = false;
-  songs: SongTrack[] = [];
   playing = false;
+  /** The player's own songs (if any, only these are played). */
+  own: FileTrack[] = [];
+  readonly free: FileTrack[];
   private bus: GainNode;
   private decks: Deck[] = [];
   private step = 0; // sixteenth-note counter
   private nextStepAt = 0;
-  private bpm = 102;
+  private bpm = 120;
   private cleanPasses = 0;
   private pendingMix = false;
   private trackIndex = 0;
+  private fadeEnd = 0;
   private timer: ReturnType<typeof setInterval>;
-  /** Called when a new track starts blending in. */
-  onTrack: (name: string) => void = () => {};
+  /** Called when a track starts blending in. */
+  onTrack: (t: { name: string; credit?: string; own: boolean }) => void = () => {};
+  /** Called when the list of own songs changes. */
+  onSongsChanged: () => void = () => {};
   /** How many crossfades have started (for tests). */
   mixes = 0;
 
@@ -94,24 +117,70 @@ export class Music {
     private ctx: AudioContext,
     out: AudioNode,
     private noise: AudioBuffer,
+    base = "",
   ) {
     this.bus = ctx.createGain();
     this.bus.gain.value = 0.42;
     this.bus.connect(out);
+    this.free = FREE_TRACKS.map((f) => ({
+      kind: "song" as const,
+      name: f.name,
+      credit: f.credit,
+      own: false,
+      bpm: f.bpm,
+      load: () => fetch(`${base}music/${f.file}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`)))),
+    }));
     this.timer = setInterval(() => this.schedule(), 40);
+    void this.prepare(this.free[0]!);
+    void songStore.all().then((saved) => {
+      for (const s of saved) this.own.push(this.ownTrack(s.name, s.data));
+      if (saved.length) {
+        void this.prepare(this.own[0]!);
+        this.onSongsChanged();
+        if (this.playing) this.switchPlaylist();
+      }
+    });
   }
 
   dispose(): void {
     clearInterval(this.timer);
   }
 
-  private get playlist(): Track[] {
-    // In Mix mode with songs loaded, mix the player's songs; otherwise the built-in tracks.
-    return this.mixMode && this.songs.length ? this.songs : TRACKS;
+  private ownTrack(name: string, data: ArrayBuffer): FileTrack {
+    return { kind: "song", name, own: true, load: () => Promise.resolve(data.slice(0)) };
+  }
+
+  /** The player's songs if they added any, otherwise the free tracks. */
+  get playlist(): FileTrack[] {
+    return this.own.length ? this.own : this.free;
   }
 
   private get current(): Deck | undefined {
     return this.decks[this.decks.length - 1];
+  }
+
+  /** Decode a track and find its beat. Returns false if it can't be played. */
+  prepare(t: FileTrack): Promise<boolean> {
+    if (t.buffer) return Promise.resolve(true);
+    if (t.failed) return Promise.resolve(false);
+    t.loading ??= t
+      .load()
+      .then((data) => this.ctx.decodeAudioData(data))
+      .then((buffer) => {
+        const mono = buffer.getChannelData(0).subarray(0, Math.min(buffer.length, buffer.sampleRate * 60));
+        const g = detectTempo(mono, buffer.sampleRate, 85, t.bpm);
+        t.bpm = g.bpm;
+        t.offset = g.offset;
+        t.buffer = buffer;
+        return true;
+      })
+      .catch((e) => {
+        console.warn(`Could not play "${t.name}"`, e);
+        t.failed = true;
+        return false;
+      })
+      .finally(() => (t.loading = undefined));
+    return t.loading;
   }
 
   start(): void {
@@ -122,14 +191,20 @@ export class Music {
     this.nextStepAt = t;
     this.cleanPasses = 0;
     this.pendingMix = false;
+    this.fadeEnd = 0;
     const list = this.playlist;
     if (!this.mixMode) this.trackIndex = 0;
-    const track = list[this.trackIndex % list.length]!;
-    this.bpm = this.naturalBpm(track);
-    const d = this.makeDeck(track, t, 1);
-    this.decks = [d];
+    this.trackIndex %= list.length;
+    const track = list[this.trackIndex]!;
+    // The file is usually ready; if not, the synth plays until it is, then blends into it.
+    const first: Track = track.buffer ? track : FALLBACK;
+    this.bpm = this.naturalBpm(first);
+    this.decks = [this.makeDeck(first, t, 1)];
+    if (first === track) this.onTrack(track);
+    else void this.prepare(track);
     this.bus.gain.cancelScheduledValues(t);
     this.bus.gain.setTargetAtTime(0.42, t, 0.05);
+    if (this.mixMode) this.prepareNext();
   }
 
   stop(): void {
@@ -137,6 +212,7 @@ export class Music {
     this.playing = false;
     const t = this.ctx.currentTime;
     for (const d of this.decks) {
+      d.gain.gain.cancelScheduledValues(t);
       d.gain.gain.setTargetAtTime(0, t, 0.08);
       d.source?.stop(t + 0.5);
       setTimeout(() => d.gain.disconnect(), 800);
@@ -144,43 +220,66 @@ export class Music {
     this.decks = [];
   }
 
-  /** The mix mode setting changed: restart cleanly with the right playlist. */
   setMixMode(on: boolean): void {
     if (this.mixMode === on) return;
     this.mixMode = on;
-    this.trackIndex = 0;
-    if (this.playing) {
-      this.stop();
-      this.start();
-    }
+    this.cleanPasses = 0;
+    this.pendingMix = false;
+    if (on) this.prepareNext();
   }
 
-  /** Decode the player's own songs on the device and find their tempo. Never uploaded. */
+  /** Save the player's own songs on this device and play only those from now on. Never uploaded. */
   async addSongs(files: FileList | File[]): Promise<number> {
     let added = 0;
     for (const f of Array.from(files)) {
       try {
-        const buffer = await this.ctx.decodeAudioData(await f.arrayBuffer());
-        const mono = buffer.getChannelData(0).subarray(0, Math.min(buffer.length, buffer.sampleRate * 90));
-        const g = detectTempo(mono, buffer.sampleRate);
-        this.songs.push({ kind: "song", name: f.name.replace(/\.[^.]+$/, ""), buffer, bpm: g.bpm, offset: g.offset });
+        const data = await f.arrayBuffer();
+        // Check it plays before keeping it.
+        await this.ctx.decodeAudioData(data.slice(0));
+        const name = f.name.replace(/\.[^.]+$/, "");
+        try {
+          await songStore.add(name, data);
+        } catch (e) {
+          console.warn("Couldn't save the song for next time (storage full?)", e);
+        }
+        this.own.push(this.ownTrack(name, data));
         added++;
       } catch (e) {
         console.warn(`Could not play "${f.name}"`, e);
       }
     }
+    if (added) {
+      if (this.own.length === added) this.switchPlaylist();
+      this.onSongsChanged();
+    }
     return added;
   }
 
-  clearSongs(): void {
-    this.songs = [];
+  async clearSongs(): Promise<void> {
+    this.own = [];
+    await songStore.clear().catch(() => {});
+    this.switchPlaylist();
+    this.onSongsChanged();
   }
 
-  /** A clean wall pass: play a musical hit on the next eighth note. In Mix mode, count towards the next track. */
+  /** The playlist changed (own songs added or removed): blend into its first track at the next bar. */
+  private switchPlaylist(): void {
+    this.trackIndex = 0;
+    this.wanted = this.playlist[0];
+    if (this.wanted) void this.prepare(this.wanted);
+  }
+
+  private wanted: FileTrack | undefined;
+
+  private prepareNext(): void {
+    const list = this.playlist;
+    if (list.length > 1) void this.prepare(list[(this.trackIndex + 1) % list.length]!);
+  }
+
+  /** A clean wall pass: play a musical hit on the next eighth note. In Mashup mode, count towards the next track. */
   cleanPass(combo: number): void {
     if (!this.playing) return;
     const stepLen = 60 / this.bpm / 4;
-    // Next eighth note (every 2 sixteenths).
     let s = this.step;
     let t = this.nextStepAt;
     if (s % 2 === 1) {
@@ -193,8 +292,8 @@ export class Music {
   }
 
   private naturalBpm(t: Track): number {
-    let b = t.bpm;
-    // Keep songs in a runnable range (a 150 BPM song is mixed at 75 or so, felt as double time).
+    let b = t.bpm ?? 120;
+    // Keep tempos in a runnable range (a 150 BPM song is counted at 75, felt as double time).
     while (b > 135) b /= 2;
     while (b < 80) b *= 2;
     return b;
@@ -202,13 +301,13 @@ export class Music {
 
   // ---- decks
 
-  private makeDeck(track: Track, t: number, level: number): Deck {
+  private makeDeck(track: Track, t: number, level: number, free = false): Deck {
     const c = this.ctx;
     const input = c.createGain();
     const pumped = c.createGain();
     const tone = c.createBiquadFilter();
     tone.type = "lowpass";
-    tone.frequency.value = 3000;
+    tone.frequency.value = track.kind === "synth" ? 3000 : 8000;
     tone.Q.value = 0.7;
     const lp = c.createBiquadFilter();
     lp.type = "lowpass";
@@ -221,53 +320,60 @@ export class Music {
     pumped.connect(tone);
     input.connect(tone);
     tone.connect(lp).connect(hp).connect(gain).connect(this.bus);
-    const d: Deck = { track, input, pumped, tone, lp, hp, gain };
-    if (track.kind === "song") {
+    const d: Deck = { track, input, pumped, tone, lp, hp, gain, t0: t, endAt: Infinity, free };
+    if (track.kind === "song" && track.buffer) {
       const src = c.createBufferSource();
+      const off = track.offset ?? 0;
       src.buffer = track.buffer;
-      const barLen = (60 / track.bpm) * 4;
-      src.loop = true;
-      src.loopStart = track.offset;
-      const bars = Math.max(1, Math.floor((track.buffer.duration - track.offset) / barLen));
-      src.loopEnd = track.offset + bars * barLen;
-      src.playbackRate.value = this.bpm / track.bpm;
+      src.loop = true; // safety net; normally it crossfades before the end
+      src.loopStart = off;
+      src.loopEnd = track.buffer.duration;
+      const rate = free ? 1 : this.bpm / this.naturalBpm(track);
+      src.playbackRate.value = rate;
       src.connect(input);
-      src.start(t, track.offset);
+      src.start(t, off);
       d.source = src;
-      tone.frequency.value = 20000;
+      d.endAt = t + (track.buffer.duration - off) / rate;
     }
     return d;
   }
 
-  /** Beat-matched crossfade over MIX_BARS bars: the old track sweeps down through a filter, the new one rises in. */
-  private beginMix(t: number): void {
-    const list = this.playlist;
-    this.trackIndex = (this.trackIndex + 1) % list.length;
-    const next = list[this.trackIndex]!;
+  /** Crossfade over MIX_BARS bars on a bar line: the old track sweeps down through a filter, the new one rises in. */
+  private beginMix(next: FileTrack, t: number): void {
     const from = this.current;
-    this.mixes++;
-    this.onTrack(next.name);
     const dur = (60 / this.bpm) * 4 * MIX_BARS;
-    const to = this.makeDeck(next, t, 0);
+    const ratio = this.bpm / this.naturalBpm(next);
+    const free = Math.abs(ratio - 1) > MATCH_RANGE;
+    const to = this.makeDeck(next, t, 0, free);
     this.decks.push(to);
-    // Incoming: fade up while a high-pass sweeps down (bass arrives last).
-    to.gain.gain.setValueAtTime(0, t);
+    this.mixes++;
+    this.onTrack(next);
+    this.fadeEnd = t + dur;
+    to.gain.gain.setValueAtTime(0.0001, t);
     to.gain.gain.linearRampToValueAtTime(1, t + dur);
     to.hp.frequency.setValueAtTime(900, t);
     to.hp.frequency.exponentialRampToValueAtTime(10, t + dur);
     if (from) {
+      from.gain.gain.cancelScheduledValues(t);
       from.gain.gain.setValueAtTime(1, t);
       from.gain.gain.linearRampToValueAtTime(0, t + dur);
       from.lp.frequency.setValueAtTime(20000, t);
       from.lp.frequency.exponentialRampToValueAtTime(250, t + dur);
       from.source?.stop(t + dur + 0.1);
-      setTimeout(() => {
-        from.gain.disconnect();
-        this.decks = this.decks.filter((x) => x !== from);
-      }, (t + dur - this.ctx.currentTime) * 1000 + 300);
+      setTimeout(
+        () => {
+          from.gain.disconnect();
+          this.decks = this.decks.filter((x) => x !== from);
+          // Decoded audio is big: let it go unless it is still playing or next up.
+          const ft = from.track;
+          if (ft.kind === "song" && !this.decks.some((x) => x.track === ft) && ft !== this.playlist[(this.trackIndex + 1) % this.playlist.length])
+            ft.buffer = undefined;
+        },
+        (t + dur - this.ctx.currentTime) * 1000 + 300,
+      );
     }
-    // A rising noise sweep glues the change together.
     this.noiseSweep(t, dur);
+    if (this.mixMode) this.prepareNext();
   }
 
   // ---- the scheduler: looks a little ahead so timing stays steady
@@ -278,15 +384,24 @@ export class Music {
     while (this.nextStepAt < c.currentTime + 0.12) {
       const t = this.nextStepAt;
       const s = this.step;
-      // Change track on a bar line once the passes are reached.
-      if (s % 16 === 0 && this.pendingMix) {
-        this.pendingMix = false;
-        this.beginMix(t);
-      }
-      // Tempo follows the current track, nudged up with speed (energy).
       const cur = this.current;
-      if (cur) {
-        const target = this.naturalBpm(cur.track) * (1 + this.energy * 0.08);
+      // After a crossfade into a track with a different tempo, follow the new track's own beat.
+      if (this.fadeEnd && t >= this.fadeEnd && cur) {
+        this.fadeEnd = 0;
+        if (cur.free) {
+          this.bpm = this.naturalBpm(cur.track);
+          const six = 60 / this.bpm / 4;
+          const k = Math.ceil((t - cur.t0) / six);
+          this.nextStepAt = cur.t0 + k * six;
+          this.step = k;
+          cur.free = false;
+          continue;
+        }
+      }
+      if (s % 16 === 0 && !this.fadeEnd && cur) this.barLine(cur, t);
+      // Tempo follows the current track; synth tracks also speed up a little with energy.
+      if (cur && !this.fadeEnd) {
+        const target = this.naturalBpm(cur.track) * (cur.track.kind === "synth" ? 1 + this.energy * 0.08 : 1);
         this.bpm += (target - this.bpm) * 0.05;
       }
       for (const d of this.decks) this.playDeck(d, s, t);
@@ -295,12 +410,44 @@ export class Music {
     }
   }
 
+  /** On each bar line: decide whether to start a crossfade. */
+  private barLine(cur: Deck, t: number): void {
+    const list = this.playlist;
+    const ready = (x: FileTrack | undefined) => !!x?.buffer;
+    // 1. The playlist changed, or the synth stand-in is playing and the real track has loaded.
+    const want = this.wanted ?? (cur.track.kind === "synth" ? list[this.trackIndex % list.length] : undefined);
+    if (want) {
+      if (ready(want)) {
+        this.wanted = undefined;
+        this.trackIndex = list.indexOf(want);
+        this.beginMix(want, t);
+      } else void this.prepare(want);
+      return;
+    }
+    // 2. Mashup: enough clean passes, or the song is about to end.
+    const bar = (60 / this.bpm) * 4;
+    const ending = cur.endAt - t < bar * (MIX_BARS + 1);
+    if (this.mixMode && (this.pendingMix || ending) && list.length > 1) {
+      const next = list[(this.trackIndex + 1) % list.length]!;
+      if (ready(next)) {
+        this.pendingMix = false;
+        this.trackIndex = (this.trackIndex + 1) % list.length;
+        this.beginMix(next, t);
+        return;
+      }
+      void this.prepare(next);
+      if (!ending) return;
+    }
+    // 3. Default: a smooth loop, blending the end of the track into its own start.
+    if (ending && cur.track.kind === "song") this.beginMix(cur.track, t);
+  }
+
   private playDeck(d: Deck, s: number, t: number): void {
     const e = this.energy;
     const beat = 60 / this.bpm;
     // Brighter and fuller as you speed up.
-    if (d.track.kind === "synth") d.tone.frequency.setTargetAtTime(2200 + e * 9000, t, 0.4);
-    if (d.source) d.source.playbackRate.setTargetAtTime(this.bpm / d.track.bpm, t, 0.2);
+    d.tone.frequency.setTargetAtTime(d.track.kind === "synth" ? 2200 + e * 9000 : 5000 + e * 15000, t, 0.4);
+    if (d.source && !d.free) d.source.playbackRate.setTargetAtTime(this.bpm / this.naturalBpm(d.track), t, 0.2);
     if (s % 4 === 0) {
       // Pump: duck chords and lead on every beat, then swell back.
       d.pumped.gain.cancelScheduledValues(t);

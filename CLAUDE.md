@@ -33,7 +33,7 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 ## Tech choices
 
 - TypeScript, Vite (dev server and build), Three.js (3D game, with its bloom post-processing add-on), Bun (package manager, scripts, tests). Font: Orbitron (OFL) from @fontsource.
-- Look (owner's latest update, 2026-12-31): **colourful, polished "real game" theme**, not minimal. Chosen theme: neon hyperspace racer. A sleek ship flies through a neon-grid tunnel; glowing gradient gate panels; gold gems; bloom glow; upbeat tropical-house / future-bass music. Cubes and pixel art are dropped. Never use assets, characters or names from existing games.
+- Look (owner's latest update, 2026-12-31): **colourful, polished "real game" theme**, not minimal. Chosen theme: neon hyperspace racer. A sleek ship flies through a neon-grid tunnel; glowing gradient gate panels; gold gems; bloom glow; upbeat electronic music. Cubes and pixel art are dropped. Never use assets, characters or names from existing games.
 - The camera follows the player's lane smoothly (the view moves left and right with them).
 - Graphics quality adapts by itself: glow (bloom) turns off, then resolution drops, if the frame rate is low. `?quality=low` forces low.
 - Head tracking: MediaPipe Face Landmarker (`@mediapipe/tasks-vision`), running in the browser. The model is in `public/models/`. The wasm files are copied into `public/mediapipe/` by `bun run copy-wasm` (runs on install and on dev and build).
@@ -77,19 +77,20 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 
 ## Head controls (from the brief)
 
-- **Position control (owner's update, 2026-12-31):** head left, centre or right puts the player directly in that lane (far left to far right is one movement). Dead zone in `src/head/gestures.ts` (`POS_ENTER` 0.55, `POS_LEAVE` 0.35, 60 ms confirm) so it never flickers. The game turns it on (`position: true` in `src/game3d/head.ts`); the head test page still uses one-move-per-tilt. Walls needing a two-lane move get extra time (`World.pickNext`). Up = jump, down = slide stay gestures.
-- One move per gesture for jump and slide. Keyboard and swipe always work.
+- Lanes: one lane per tilt (original). Position control (head position picks the lane) exists in `src/head/gestures.ts` (`position` setting) but is OFF: the owner tried it on 2026-12-31 and said it made steering worse. The lane-switch issue is to be solved later; don't turn it back on without asking.
+- One move per gesture. Keyboard and swipe always work.
 - Guided calibration before the first run, with a practice of each move, and one-tap recalibrate.
 - Auto-pause if the face is lost or the tab is hidden, then 3-2-1 to resume.
 - Hands-free start and restart that can't trigger by accident.
 - Must work with glasses and in dim light; tell the owner how to test that.
 
-## Music (owner's update, 2026-12-31)
+## Music (owner's updates, 2026-12-31)
 
-- 2016-nostalgia upbeat vibe (tropical house, future bass). Only tracks free for games incl. commercial use, credited in CREDITS.md; no copyrighted songs. Chosen: original tracks synthesised in code (`src/game3d/music.ts`).
-- Default: one upbeat track on a smooth loop.
-- Each clean wall pass plays a musical hit on the beat. Energy rises with speed.
-- **Mix mode** toggle (off by default; start screen, game over and pause menu; remembered in `nodrunner.mixMode`): every `MIX_EVERY` (8) clean passes, a beat-matched crossfade with a filter sweep into the next track, never a hard cut. "Add my songs" lives inside Mix mode: the player's own files are decoded and tempo-matched on the device (`src/game/bpm.ts`) and never uploaded.
+- Only music licensed for free use in games incl. commercial use, credited in CREDITS.md. No copyrighted songs, even if the owner asks for trending Instagram/film songs (explain kindly: those belong to labels; players can add their own copies with MY SONGS).
+- Built in: Kevin MacLeod tracks from incompetech.com (CC BY 4.0; its `pieces.json` gives licence and credit per track; the site allows automated downloads). Listed in `src/game3d/tracks.ts`, files in `public/music/` (96 kbps). ccMixter refuses automated downloads (403) and Free Music Archive's robots.txt blocks AI fetchers: don't use them.
+- Default: one track on a smooth loop. Each clean pass plays a hit on the beat. Energy rises with speed.
+- Mashup toggle (off by default, remembered in `nodrunner.mixMode`) next to the sound button and in the menu panel: every `MIX_EVERY` (8) clean passes, a beat-matched crossfade with a filter sweep, never a hard cut.
+- MY SONGS: the player's own files, saved on the device in IndexedDB (`src/game3d/songstore.ts`), never uploaded; once added, only they play. Tempo found by `src/game/bpm.ts`.
 - Keep the separate mute button (M key). Pause button and P/Esc open the pause menu.
 
 ## Privacy and safety (from the spec)

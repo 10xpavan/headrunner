@@ -372,7 +372,7 @@ export class World {
       const shift = Math.abs(this.next.open - cur.open);
       const progress = Math.min(1, this.distance / 4000);
       let seconds = 1.6 - 0.4 * progress + this.rng.range(0, 0.3);
-      if (shift === 2) seconds += 0.45; // a two-lane move gets extra time
+      if (shift === 2) seconds += 0.3;
       if (shift > 0 && this.next.kind !== "gap") seconds += 0.15;
       const gap = Math.max(10, this.speed / this.speedScale) * seconds;
       this.decorate(z, gap, this.next);

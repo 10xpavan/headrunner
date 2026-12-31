@@ -283,48 +283,61 @@ async function botStep(page: Page): Promise<string> {
   await ctx.close();
 }
 
-// ---- 3c. Music: one looping track by default; optional Mix mode (remembered) with the player's own songs.
+// ---- 3c. Music: one free track on a smooth loop by default; Mashup toggle next to the sound button (remembered);
+//      the player's own songs are saved on the device and then played instead.
 {
   const { page, ctx, errors } = await open("/?seed=5&tutorial=0");
-  const mixBtn = page.locator('#hud [data-act="mix"]');
-  check(await mixBtn.isVisible(), "Mix mode button is on the start screen");
-  check((await mixBtn.textContent())!.includes("OFF"), "Mix mode is off by default");
-  check(!(await page.locator('#hud [data-act="songs"]').isVisible()), "\"Add my songs\" is hidden until Mix mode is on");
+  const mixBtn = page.locator("#hud .mashup");
+  const songsBtn = page.locator("#hud .songsbtn");
+  check(await mixBtn.isVisible(), "Mashup button is on the main screen, next to the sound button");
+  check((await mixBtn.textContent())!.includes("OFF"), "Mashup is off by default");
+  check(await songsBtn.isVisible(), "MY SONGS button is on the main screen");
+  const credit = await page.locator("#hud .songs small").textContent();
+  check(/Kevin MacLeod/.test(credit ?? ""), "music credit is shown on the main screen", credit ?? "");
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(500);
+  const loaded = await page
+    .waitForFunction(() => (window as any).__game.scene().audio.music?.decks?.[0]?.track?.kind === "song" || (window as any).__game.scene().audio.music?.decks?.some((d: any) => d.track.kind === "song"), null, { timeout: 15000 })
+    .then(() => true, () => false);
+  check(loaded, "a music track file loads and plays");
   const m0 = await page.evaluate(async () => {
-    const a = (window as any).__game.scene().audio;
-    const w = (window as any).__game.scene().world;
-    const keep = setInterval(() => (w.shield = true), 50); // no crashes during this check
+    const g = (window as any).__game.scene();
+    const a = g.audio;
+    const keep = setInterval(() => (g.world.shield = true), 50); // no crashes during this check
+    await new Promise((r) => setTimeout(r, 3000)); // let any loading blend finish
+    const before = a.music.mixes;
     for (let i = 0; i < 10; i++) a.pass(i + 1);
     await new Promise((r) => setTimeout(r, 5000));
     clearInterval(keep);
-    return { playing: a.music.playing, mixes: a.music.mixes };
+    return { playing: a.music.playing, extraMixes: a.music.mixes - before, track: a.music.decks.at(-1)?.track?.name };
   });
-  check(m0.playing && m0.mixes === 0, "default music plays one track on a loop (no track changes)", JSON.stringify(m0));
+  check(m0.playing && m0.extraMixes === 0, "without Mashup, one track keeps playing (no track changes)", JSON.stringify(m0));
   await page.keyboard.press("p");
   await page.waitForTimeout(200);
-  check(await mixBtn.isVisible(), "Mix mode button is in the pause menu");
+  check(await mixBtn.isVisible(), "Mashup button is there on the pause screen");
   await mixBtn.click();
   await page.waitForTimeout(100);
-  check((await state(page)).state === "paused", "clicking Mix mode doesn't unpause the game");
-  check(await page.locator('#hud [data-act="songs"]').isVisible(), "\"Add my songs\" appears in Mix mode");
+  check((await state(page)).state === "paused", "clicking Mashup doesn't unpause the game");
   await page.reload();
   await page.waitForFunction(() => (window as any).__game?.scene()?.world, null, { timeout: 15000 });
-  check((await mixBtn.textContent())!.includes("ON"), "Mix mode choice is remembered after reload");
+  check((await mixBtn.textContent())!.includes("ON"), "Mashup choice is remembered after reload");
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(500);
   const m1 = await page.evaluate(async () => {
-    const a = (window as any).__game.scene().audio;
-    const w = (window as any).__game.scene().world;
-    const keep = setInterval(() => (w.shield = true), 50);
-    for (let i = 0; i < 8; i++) a.pass(i + 1);
-    await new Promise((r) => setTimeout(r, 4000));
+    const g = (window as any).__game.scene();
+    const m = g.audio.music;
+    const keep = setInterval(() => (g.world.shield = true), 50);
+    const until = async (f: () => boolean, ms: number) => {
+      for (let t = 0; t < ms && !f(); t += 100) await new Promise((r) => setTimeout(r, 100));
+    };
+    await until(() => m.decks.length === 1 && m.decks[0].track.kind === "song" && !!m.free[1].buffer, 20000);
+    await new Promise((r) => setTimeout(r, 1000));
+    const before = m.mixes;
+    for (let i = 0; i < 8; i++) g.audio.pass(i + 1);
+    await until(() => m.mixes > before, 6000);
     clearInterval(keep);
-    return { mixes: a.music.mixes, decks: (a.music as any).decks.length };
+    return { mixes: m.mixes - before, now: m.decks.at(-1)?.track?.name };
   });
-  check(m1.mixes === 1, "Mix mode blends into the next track after 8 clean passes", JSON.stringify(m1));
-  // The player's own song: a made-up 120 BPM drum loop, read on the device and tempo-matched.
+  check(m1.mixes === 1 && m1.now === "Delightful D", "Mashup blends into the next song after 8 clean walls", JSON.stringify(m1));
+  // The player's own song: a made-up 120 BPM drum loop. Saved on the device, then played instead of the free tracks.
   const song = await page.evaluate(async () => {
     const rate = 22050, secs = 12, n = rate * secs;
     const buf = new ArrayBuffer(44 + n * 2);
@@ -335,14 +348,40 @@ async function botStep(page: Page): Promise<string> {
     v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
     for (let i = 0; i < n; i++) {
       const t = (i / rate) % 0.5;
-      const x = Math.sin(t * 2 * Math.PI * 60) * Math.exp(-t / 0.03) * 0.8;
-      v.setInt16(44 + i * 2, x * 32767, true);
+      v.setInt16(44 + i * 2, Math.sin(t * 2 * Math.PI * 60) * Math.exp(-t / 0.03) * 0.8 * 32767, true);
     }
     const m = (window as any).__game.scene().audio.music;
     const added = await m.addSongs([new File([buf], "my song.wav", { type: "audio/wav" })]);
-    return { added, bpm: m.songs[0]?.bpm, name: m.songs[0]?.name };
+    await m.prepare(m.own[0]);
+    return { added, bpm: m.own[0]?.bpm, playlist: m.playlist.map((t: any) => t.name) };
   });
-  check(song.added === 1 && Math.abs(song.bpm - 120) < 2, "your own song loads on the device and its tempo is found", JSON.stringify(song));
+  check(song.added === 1 && Math.abs(song.bpm - 120) < 2 && song.playlist.join() === "my song", "your own song loads on the device, its tempo is found, and only your songs play", JSON.stringify(song));
+  const loop = await page.evaluate(async () => {
+    const g = (window as any).__game.scene();
+    const m = g.audio.music;
+    g.audio.setMixMode(false);
+    const keep = setInterval(() => (g.world.shield = true), 50);
+    const until = async (f: () => boolean, ms: number) => {
+      for (let t = 0; t < ms && !f(); t += 100) await new Promise((r) => setTimeout(r, 100));
+    };
+    await until(() => m.decks.length === 1 && m.decks[0].track.name === "my song", 15000);
+    const before = m.mixes;
+    let maxDecks = 0;
+    for (let t = 0; t < 16000; t += 200) {
+      maxDecks = Math.max(maxDecks, m.decks.length);
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    clearInterval(keep);
+    return { loops: m.mixes - before, track: m.decks.at(-1)?.track?.name, maxDecks, playing: m.playing };
+  });
+  check(loop.loops >= 1 && loop.track === "my song" && loop.maxDecks <= 2, "at the end of a song it blends smoothly back into its own start", JSON.stringify(loop));
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__game?.scene()?.world, null, { timeout: 15000 });
+  await page.keyboard.press("Enter"); // sound starts after a key
+  await page.waitForTimeout(1500);
+  const kept = await page.evaluate(() => (window as any).__game.scene().audio.music?.own.map((t: any) => t.name));
+  check(JSON.stringify(kept) === '["my song"]', "your songs are still there after reloading (saved on the device)", JSON.stringify(kept));
+  await page.evaluate(() => (window as any).__game.scene().audio.music.clearSongs());
   check(errors.length === 0, "no browser errors (music)", errors.join(" | "));
   await ctx.close();
 }

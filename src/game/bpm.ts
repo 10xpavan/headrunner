@@ -16,7 +16,7 @@ const HOP = 512;
  * @param rate sample rate
  * @param min lowest tempo to consider; tempos are folded into [min, 2*min)
  */
-export function detectTempo(samples: Float32Array, rate: number, min = 85): TempoGuess {
+export function detectTempo(samples: Float32Array, rate: number, min = 85, known?: number): TempoGuess {
   // 1. Onset strength: how much the loudness jumps from one short frame to the next.
   const frames = Math.floor(samples.length / HOP);
   const energy = new Float32Array(frames);
@@ -48,6 +48,9 @@ export function detectTempo(samples: Float32Array, rate: number, min = 85): Temp
   for (let lag = lagMin; lag <= lagMax; lag++) {
     let sum = 0;
     for (let f = lag; f < frames; f++) sum += onset[f]! * onset[f - lag]!;
+    // Gently prefer tempos near 120 BPM (most dance music), which settles 4/3 and 3/4 mix-ups.
+    const b = (60 * fps) / lag;
+    sum *= Math.exp(-0.5 * (Math.log2(b / 120) / 0.5) ** 2);
     scores.push(sum);
     total += sum;
     if (sum > best) {
@@ -62,9 +65,11 @@ export function detectTempo(samples: Float32Array, rate: number, min = 85): Temp
   const denom = a - 2 * best + c;
   const frac = denom !== 0 ? (0.5 * (a - c)) / denom : 0;
   const period = bestLag + Math.max(-0.5, Math.min(0.5, frac)); // frames per beat
-  let bpm = (60 * fps) / period;
-  while (bpm < min) bpm *= 2;
-  while (bpm >= 2 * min) bpm /= 2;
+  let bpm = known ?? (60 * fps) / period;
+  if (!known) {
+    while (bpm < min) bpm *= 2;
+    while (bpm >= 2 * min) bpm /= 2;
+  }
 
   // 3. Fine-tune the tempo and find the phase together: the beat grid that lines up with the most onsets
   //    across the whole song (a tiny tempo error would otherwise drift by the end).
@@ -87,7 +92,8 @@ export function detectTempo(samples: Float32Array, rate: number, min = 85): Temp
     return { score: bestS, phase: bestP };
   };
   let fine = { bpm, ...comb(bpm) };
-  for (let b = bpm * 0.98; b <= bpm * 1.02; b += 0.05) {
+  const range = known ? 0.004 : 0.02; // a known tempo only needs a tiny correction
+  for (let b = bpm * (1 - range); b <= bpm * (1 + range); b += 0.05) {
     const r = comb(b);
     if (r.score > fine.score) fine = { bpm: b, ...r };
   }

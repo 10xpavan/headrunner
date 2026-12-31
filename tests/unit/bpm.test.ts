@@ -26,3 +26,11 @@ for (const [bpm, offset] of [[100, 0.2], [120, 0.35], [128, 0.1], [95, 0.5]] as 
     expect(err).toBeLessThan(0.04);
   });
 }
+
+test("with a known tempo it still finds where the beats fall", () => {
+  const g = detectTempo(beats(124, 0.27), 22050, 85, 124);
+  expect(Math.abs(g.bpm - 124)).toBeLessThan(0.6);
+  const beat = 60 / 124;
+  const err = Math.abs(((g.offset - 0.27) % beat + beat * 1.5) % beat - beat / 2);
+  expect(err).toBeLessThan(0.04);
+});

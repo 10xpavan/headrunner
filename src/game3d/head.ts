@@ -48,7 +48,7 @@ export class HeadControl {
       mode: saved.mode ?? "tilt",
       sensitivity: saved.sensitivity ?? 1,
       vertSensitivity: saved.vertSensitivity ?? 1,
-      position: true, // the game steers by head position: left, centre or right puts you in that lane
+      position: false, // original: one lane per tilt (position control was tried and reverted by the owner)
     });
     this.cam = new CamWindow(parent, this.video);
     this.cam.setEnabled(false);
@@ -85,7 +85,7 @@ export class HeadControl {
       for (const g of fired) {
         this.moves++;
         this.cam.flash(g);
-        if (g === "jump" || g === "slide") this.onGesture(g);
+        if (g === "jump" || g === "slide" || !this.detector.settings.position) this.onGesture(g);
       }
       if (this.detector.lane !== this.lastLane) {
         this.lastLane = this.detector.lane;

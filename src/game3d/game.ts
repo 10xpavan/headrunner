@@ -163,6 +163,7 @@ export class Game {
     this.head = new HeadControl(document.body);
     this.head.onGesture = (g) => this.controls.emit({ action: g, source: "head" });
     this.head.onLane = (lane) => {
+      if (!this.head.detector.settings.position) return; // only used by position control (off)
       this.controls.lastSource = "head";
       if (this.state === "playing" && !this.head.wizard.open) this.world.setLane(lane);
     };
@@ -215,10 +216,19 @@ export class Game {
         border-radius:999px;padding:10px 18px;border:2px solid #6ff7ff;background:#29c8ff22;box-shadow:0 0 14px #29c8ff55}
       #hud .panel button.primary{border-color:#ff4fd8;background:linear-gradient(90deg,#ff3fa4,#a855f7);box-shadow:0 0 18px #ff3fd688}
       #hud .panel button[hidden]{display:none}
-      #hud .mix{margin:12px auto 0;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
-      #hud .mix[hidden]{display:none}
-      #hud .mix button.on{border-color:#3fffd8;background:linear-gradient(90deg,#0fb39a,#2563eb);box-shadow:0 0 14px #3fffd888}
-      #hud .mix small{flex-basis:100%;font:12px system-ui,sans-serif;color:#cfe;text-shadow:none;opacity:.85}
+      #hud .audiobar{position:absolute;display:flex;gap:6px;align-items:center}
+      #hud .audiobar button{position:static;pointer-events:auto;cursor:pointer;background:#ffffff14;color:#fff;border:1px solid #ffffff44;
+        border-radius:999px;font:700 12px Orbitron,system-ui,sans-serif;padding:4px 10px}
+      #hud .audiobar button[hidden]{display:none}
+      #hud .songs{margin:12px auto 0;display:flex;flex-wrap:wrap;gap:6px 10px;justify-content:center;align-items:center;max-width:460px}
+      #hud .songs[hidden]{display:none}
+      #hud .songs button{pointer-events:auto;cursor:pointer;background:#ffffff14;color:#fff;border:1px solid #ffffff55;border-radius:999px;font:700 12px Orbitron,system-ui,sans-serif;padding:5px 12px}
+      #hud .songs small{flex-basis:100%;font:11px system-ui,sans-serif;color:#cfe;text-shadow:none;opacity:.85}
+      #hud .songs small a{color:#9ff;cursor:pointer;pointer-events:auto;text-decoration:underline}
+      #hud .songs .mashup2.on,#hud .audiobar .mashup.on{border-color:#3fffd8;background:linear-gradient(90deg,#0fb39a,#2563eb);box-shadow:0 0 12px #3fffd888}
+      #hud .audiobar small{flex-basis:100%;font:11px system-ui,sans-serif;color:#cfe;text-shadow:0 1px 2px #000;opacity:.9}
+      #hud .audiobar small:empty{display:none}
+      #hud .audiobar small a{color:#9ff;cursor:pointer;pointer-events:auto;text-decoration:underline}
       #hud .missions{margin:12px auto 0;max-width:420px;text-align:left;font-family:system-ui,sans-serif;text-shadow:none}
       #hud .missions:empty{display:none}
       #hud .missions .head{display:flex;justify-content:space-between;font:700 12px Orbitron,system-ui,sans-serif;color:#ffe066;margin-bottom:6px}
@@ -261,19 +271,17 @@ export class Game {
     const hud = document.createElement("div");
     hud.id = "hud";
     hud.innerHTML = `<div class="score"></div><div class="coins"></div><div class="combo"></div><div class="best"></div><div class="powers"></div>
-      <button class="mute" title="Sound on/off (M)"></button><button class="pausebtn" title="Pause (P or Esc)" hidden>⏸ PAUSE</button>
+      <div class="audiobar"><button class="mute" title="Sound on/off (M)"></button>
+        <button class="mashup" title="Mashup: blend into a new song every few clean walls">🎧 MASHUP OFF</button>
+        <button class="pausebtn" title="Pause (P or Esc)" hidden>⏸</button></div>
       <div class="prompt" hidden></div><div class="count" hidden></div>
       <div class="panel" hidden><h1></h1><p></p><div class="missions"></div><div class="btns">
         <button class="primary" data-act="head">🙂 Play with your head</button>
         <button data-act="keys">⌨ Keyboard / touch</button>
         <button data-act="hangar">🚀 Hangar</button>
         <button data-act="recal" hidden>⟲ Redo head setup</button>
-      </div><div class="mix" hidden>
-        <button data-act="mix">🎧 Mix mode: OFF</button>
-        <button data-act="songs" hidden>➕ Add my songs</button>
-        <input type="file" accept="audio/*" multiple hidden>
-        <small></small>
-      </div></div>`;
+      </div><div class="songs" hidden><button class="mashup2" title="Mashup: blend into a new song every few clean walls">🎧 MASHUP OFF</button><button class="songsbtn" title="Play your own songs (they stay on this device)">🎵 MY SONGS</button>
+        <input type="file" accept="audio/*" multiple hidden><small></small></div></div>`;
     document.body.appendChild(hud);
     for (const k of ["score", "coins", "combo", "best", "powers", "prompt", "panel", "mute", "pausebtn", "count"]) this.hud[k] = hud.querySelector(`.${k}`)!;
     this.hud.root = hud;
@@ -282,11 +290,19 @@ export class Game {
     this.hud.btnRecal = hud.querySelector('[data-act="recal"]')!;
     this.hud.btnHangar = hud.querySelector('[data-act="hangar"]')!;
     this.hud.missions = hud.querySelector(".missions")!;
-    this.hud.mix = hud.querySelector(".mix")!;
-    this.hud.btnMix = hud.querySelector('[data-act="mix"]')!;
-    this.hud.btnSongs = hud.querySelector('[data-act="songs"]')!;
-    this.hud.mixNote = hud.querySelector(".mix small")!;
-    const fileInput = hud.querySelector(".mix input") as HTMLInputElement;
+    this.hud.audiobar = hud.querySelector(".audiobar")!;
+    this.hud.btnMix = hud.querySelector(".mashup")!;
+    this.hud.btnSongs = hud.querySelector(".songsbtn")!;
+    this.hud.btnMix2 = hud.querySelector(".mashup2")!;
+    this.hud.songs = hud.querySelector(".songs")!;
+    this.hud.mixNote = hud.querySelector(".songs small")!;
+    const fileInput = hud.querySelector(".songs input") as HTMLInputElement;
+    this.hud.mixNote.addEventListener("click", (e) => {
+      if ((e.target as HTMLElement).dataset.act !== "clearsongs") return;
+      e.stopPropagation();
+      void this.audio.music?.clearSongs();
+    });
+    for (const ev of ["pointerdown", "pointerup"] as const) this.hud.mixNote.addEventListener(ev, (e) => e.stopPropagation());
     const glow = document.createElement("div");
     glow.id = "edgeglow";
     document.body.appendChild(glow);
@@ -311,12 +327,18 @@ export class Game {
       if (this.state === "title" || this.state === "dead") this.startRun({ tutorial: this.state === "title" ? undefined : false });
     });
     stop(this.hud.btnHangar!, () => this.openHangar());
-    this.audio.onReady = (m) => (m.onTrack = (name) => this.popup(`♫ ${name}`, "#3fffd8", 0.18));
-    stop(this.hud.btnMix!, () => {
-      this.audio.unlock();
-      this.audio.setMixMode(!this.audio.mixMode);
-      this.updateMixButtons();
-    });
+    this.audio.onReady = (m) => {
+      m.onTrack = (t) => {
+        if (this.state === "playing" || this.state === "countdown") this.popup(`♫ ${t.name}`, "#3fffd8", 0.18);
+      };
+      m.onSongsChanged = () => this.updateMixButtons();
+    };
+    for (const b of [this.hud.btnMix!, this.hud.btnMix2!])
+      stop(b, () => {
+        this.audio.unlock();
+        this.audio.setMixMode(!this.audio.mixMode);
+        this.updateMixButtons();
+      });
     stop(this.hud.btnSongs!, () => {
       this.audio.unlock();
       fileInput.click();
@@ -324,7 +346,8 @@ export class Game {
     fileInput.addEventListener("change", () => {
       const files = fileInput.files;
       if (!files?.length || !this.audio.music) return;
-      this.hud.mixNote!.textContent = "Reading your songs (on this device only)…";
+      this.mixMessage = "Reading your songs (on this device only)…";
+      this.updateMixButtons();
       void this.audio.music.addSongs(files).then((n) => {
         fileInput.value = "";
         this.mixMessage = n ? "" : "Couldn't play those files. Try MP3, M4A, OGG or WAV.";
@@ -343,18 +366,22 @@ export class Game {
 
   private updateMixButtons(): void {
     const on = this.audio.mixMode;
-    this.hud.btnMix!.textContent = on ? "🎧 Mix mode: ON" : "🎧 Mix mode: OFF";
-    this.hud.btnMix!.classList.toggle("on", on);
-    this.hud.btnSongs!.hidden = !on;
-    const n = this.audio.music?.songs.length ?? 0;
-    this.hud.mixNote!.textContent =
-      this.mixMessage ||
-      (!on
-        ? ""
-        : n
-          ? `Mixing your ${n} song${n > 1 ? "s" : ""}: a new one blends in every ${MIX_EVERY} clean walls. They stay on this device.`
-          : `A new track blends in every ${MIX_EVERY} clean walls. Add your own songs to mix them instead (they never leave this device).`);
-    this.mixMessage = "";
+    for (const b of [this.hud.btnMix!, this.hud.btnMix2!]) {
+      b.textContent = on ? "🎧 MASHUP ON" : "🎧 MASHUP OFF";
+      b.classList.toggle("on", on);
+    }
+    const m = this.audio.music;
+    const n = m?.own.length ?? 0;
+    // The note and the song button only show on menus (start, pause, game over), never over the action.
+    const menu = this.state === "title" || this.state === "dead" || this.state === "paused";
+    this.hud.songs!.hidden = !menu || this.hud.panel!.hidden;
+    this.hud.btnSongs!.textContent = n ? `🎵 MY SONGS (${n}) +` : "🎵 MY SONGS";
+    const note = this.mixMessage
+      ? this.mixMessage
+      : n
+        ? `Playing only your ${n} song${n > 1 ? "s" : ""} (saved on this device, never uploaded). <a data-act="clearsongs">Remove them</a>`
+        : "Music: Kevin MacLeod (incompetech.com), CC BY 4.0. Tap MY SONGS to play your own.";
+    this.hud.mixNote!.innerHTML = menu ? (on ? `Mashup: a new song blends in every ${MIX_EVERY} clean walls. ` : "") + note : "";
   }
 
   private toggleMute(): void {
@@ -364,7 +391,7 @@ export class Game {
   }
 
   private updateMuteButton(): void {
-    this.hud.mute!.textContent = this.audio.muted ? "🔇 SOUND OFF" : "🔊 SOUND ON";
+    this.hud.mute!.textContent = this.audio.muted ? "🔇 OFF" : "🔊 ON";
   }
 
   private setPanel(title: string, text: string, buttons = false): void {
@@ -379,9 +406,7 @@ export class Game {
     this.hud.btnKeys!.textContent = this.state === "dead" ? "▶ Play again" : this.head.active ? "▶ Start now" : "⌨ Keyboard / touch";
     this.hud.btnKeys!.classList.toggle("primary", this.head.active);
     this.hud.btnRecal!.hidden = !(this.head.status === "ready");
-    // Mix mode toggle: on the start screen, game over and the pause menu.
-    this.hud.mix!.hidden = !title || !(this.state === "title" || this.state === "dead" || this.state === "paused");
-    if (!this.hud.mix!.hidden) this.updateMixButtons();
+    this.updateMixButtons();
   }
 
   private popup(text: string, color: string, yFrac = 0.55): void {
@@ -416,8 +441,7 @@ export class Game {
     put(this.hud.combo!, L.hud.x, L.hud.y + 64 * k, 14);
     put(this.hud.best!, L.hud.x, L.hud.y + 86 * k, 12);
     put(this.hud.powers!, L.hud.x, L.hud.y + 104 * k, 12);
-    Object.assign(this.hud.mute!.style, { left: `${L.hud.x}px`, top: `${L.hud.y + 124 * k}px` });
-    Object.assign(this.hud.pausebtn!.style, { left: `${L.hud.x}px`, top: `${L.hud.y + 156 * k}px` });
+    Object.assign(this.hud.audiobar!.style, { left: `${L.hud.x}px`, top: `${L.hud.y + 124 * k}px` });
     put(this.hud.prompt!, L.prompt.x, L.prompt.y, 16);
     this.hud.prompt!.style.maxWidth = `${L.prompt.maxW}px`;
     this.head?.setRects(L.cam, L.camSmall);
@@ -579,8 +603,8 @@ export class Game {
     const headLine =
       h.status === "loading" ? h.message
       : h.status === "error" ? `⚠ ${h.message}`
-      : h.status === "ready" ? "Head controls on: tilt left, keep straight or tilt right to pick a lane. Nod up to jump, down to slide."
-      : "Steer with your head: where your head is picks the lane. Nod up or down to jump and slide.";
+      : h.status === "ready" ? "Head controls on: tilt ← →, nod up to jump, nod down to slide"
+      : "Steer with your head: tilt left or right, nod up or down.";
     this.setPanel(
       "NOD RUNNER",
       ["Fly through the gaps. Don't hit the walls!", "", headLine, "", this.inputHint(), this.head.active ? "" : "Keys: ← → move   ↑ jump   ↓ slide   M sound"]
@@ -623,7 +647,7 @@ export class Game {
 
   /** With head control, start in the lane your head is in. */
   private syncHeadLane(): void {
-    if (this.head.status === "ready") this.world.setLane(this.head.lane);
+    if (this.head.status === "ready" && this.head.detector.settings.position) this.world.setLane(this.head.lane);
   }
 
   private startCountdown(): void {

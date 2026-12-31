@@ -20,7 +20,7 @@ const STEPS: Step[] = [
     text: {
       keyboard: "Press ← or → to move into the opening",
       touch: "Swipe left or right to move into the opening",
-      head: "Tilt your head towards the opening and hold it there",
+      head: "Tilt your head left or right to move into the opening",
     },
     setup: (w) => w.spawnGate(w.lane === 1 ? 0 : w.lane + 1, "gap", D).map((o) => o.id),
   },

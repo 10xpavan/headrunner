@@ -4,9 +4,10 @@
 
 **Stage 5 (missions, unlocks, combos): built, waiting for the owner to test.** `src/game/missions.ts` (3 missions that refresh and get harder), `src/game/shop.ts` (gems, hangar of 5 ships and 5 trails, daily bonus +100), near misses add to the combo, gold "YOUR BEST" flag on the track. Checks in scripts/e2e-game.ts section 3b.
 
-**Owner's update (same day): position control and new music. Built, waiting for the owner to test.**
-- Head position picks the lane (left / centre / right, dead zone, extra time before two-lane walls). Unit tested in tests/unit/gestures.test.ts.
-- Music: original tropical-house / future-bass tracks in `src/game3d/music.ts`; one track loops by default; beat-timed hit on each clean pass; optional Mix mode (remembered) crossfades every `MIX_EVERY` = 8 clean passes and can mix the player's own songs (tempo found on the device by `src/game/bpm.ts`). Pause button + P/Esc. Checks in scripts/e2e-game.ts section 3c.
+**Owner's updates (same day):**
+- Position control (head position picks the lane) was built, then reverted at the owner's request (it made steering worse). Back to one lane per tilt; the lane-switch issue is for later.
+- Music: the owner wanted trending Instagram/film songs; explained they are copyrighted. Built in now: 18 Kevin MacLeod tracks (CC BY 4.0, incl. 3 Indian-style). One track loops smoothly by default; beat-timed hit per clean pass; Mashup toggle next to the sound button (and in the menu panel), every `MIX_EVERY` = 8 clean passes; MY SONGS saves the player's own songs on the device and then plays only those. Fixed: Mix-mode songs over 135 BPM played at half speed. Checks in scripts/e2e-game.ts section 3c.
+- Tempo finding for players' own songs gets about 13 of 18 test tracks right with no hint (the built-in tracks use their listed tempos). A wrong guess only means a mashup into that song isn't beat-matched.
 - Note: the "stays smooth" browser check uses a software renderer, so it dips under 30 fps when the computer is busy (it read 26 to 45 on a loaded machine, music on or off).
 
 **New stage 1 (head controls, calibration, webcam window): built and tested.**
