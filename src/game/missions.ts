@@ -95,6 +95,8 @@ function makeMission(state: MissionState, rnd: () => number): Mission {
 
 export function newMissionState(rnd: () => number = Math.random): MissionState {
   const s: MissionState = { level: 0, nextId: 1, active: [] };
+  // Beginner's Luck: the very first mission is one almost everyone finishes in their first run.
+  s.active.push({ id: s.nextId++, stat: "gates", scope: "run", target: 5, progress: 0, reward: 25 });
   while (s.active.length < 3) s.active.push(makeMission(s, rnd));
   return s;
 }

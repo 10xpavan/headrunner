@@ -1,6 +1,7 @@
 // The 3D game: screens (title, countdown, play, pause, game over), the HUD, head controls, and drawing with Three.js.
 // Game rules live in ../game/world.ts; this file only shows them.
 
+import { loadReveal, revealKey, shown, isNew, markSeen, newlyShown, type Feature, type RevealState } from "../game/reveal";
 import { Online } from "./online";
 import { dailySeed, dayKey } from "../game/online";
 import { MIX_EVERY } from "./music";
@@ -102,6 +103,8 @@ export class Game {
   private rainbow = false;
   hangarOpen = false;
   readonly online = new Online();
+  /** Which menu features the player has unlocked by playing (Evolved UI). */
+  reveal: RevealState = loadReveal(localStorage.getItem(revealKey), Number(localStorage.getItem("nodrunner.best") ?? 0));
   /** The day of the daily challenge being played, or null for a normal run. */
   dailyDay: string | null = null;
   private boardLine = "";
@@ -239,6 +242,7 @@ export class Game {
       #hud .audiobar button{position:static;pointer-events:auto;cursor:pointer;background:#ffffff14;color:#fff;border:1px solid #ffffff44;
         border-radius:999px;font:700 12px Orbitron,system-ui,sans-serif;padding:4px 10px}
       #hud .audiobar button[hidden]{display:none}
+      #hud .new{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#ff3fa4;color:#fff;font:900 10px Orbitron,system-ui,sans-serif;letter-spacing:1px;vertical-align:middle;box-shadow:0 0 10px #ff3fa4}
       #hud .extras{margin:10px auto 0;display:flex;flex-wrap:wrap;gap:6px 8px;justify-content:center;max-width:520px}
       #hud .extras[hidden]{display:none}
       #hud .extras button{pointer-events:auto;cursor:pointer;background:#ffe06614;color:#ffe066;border:1px solid #ffe06688;border-radius:999px;font:700 12px Orbitron,system-ui,sans-serif;padding:6px 12px}
@@ -382,12 +386,17 @@ export class Game {
       this.audio.unlock();
       if (this.state === "title" || this.state === "dead") this.startRun({ tutorial: this.state === "title" ? undefined : false });
     });
-    stop(this.hud.btnHangar!, () => this.openHangar());
+    stop(this.hud.btnHangar!, () => {
+      this.seen("hangar");
+      this.openHangar();
+    });
     stop(this.hud.btnDaily!, () => {
+      this.seen("daily");
       this.audio.unlock();
       this.startRun({ daily: dayKey(), tutorial: false, countdown: this.head.status === "ready" });
     });
     stop(this.hud.btnBoard!, () => {
+      this.seen("board");
       this.hud.panel!.hidden = true;
       this.online.show(this.dailyDay ? "day" : "week");
     });
@@ -421,6 +430,7 @@ export class Game {
         this.updateMixButtons();
       });
     stop(this.hud.btnSongs!, () => {
+      this.seen("songs");
       this.audio.unlock();
       fileInput.click();
     });
@@ -443,14 +453,31 @@ export class Game {
     this.updateMixButtons();
   }
 
+  private saveReveal(): void {
+    localStorage.setItem(revealKey, JSON.stringify(this.reveal));
+  }
+
+  /** Put a label on a menu button, with a NEW! tag if the feature just unlocked; hide it if still locked. */
+  private label(el: HTMLElement, f: Feature, text: string): void {
+    el.hidden = !shown(this.reveal, f);
+    el.innerHTML = text + (isNew(this.reveal, f) ? '<span class="new">NEW!</span>' : "");
+  }
+
+  private seen(f: Feature): void {
+    if (markSeen(this.reveal, f)) this.saveReveal();
+  }
+
   private updateExtras(): void {
     const menu = (this.state === "title" || this.state === "dead") && !this.hud.panel!.hidden;
     this.hud.extras!.hidden = !menu;
     if (!menu) return;
     this.hud.btnShare!.hidden = this.state !== "dead";
+    this.label(this.hud.btnBoard!, "board", "🏆 LEADERBOARD");
     const beat = this.params.get("beat");
     this.hud.btnDaily!.classList.toggle("hot", !!this.params.get("daily") && this.state === "title");
-    this.hud.btnDaily!.textContent = this.state === "dead" && this.dailyDay ? "📅 TRY THE DAILY AGAIN" : "📅 DAILY CHALLENGE";
+    this.label(this.hud.btnDaily!, "daily", this.state === "dead" && this.dailyDay ? "📅 TRY THE DAILY AGAIN" : "📅 DAILY CHALLENGE");
+    // Hide the whole row while nothing in it is unlocked (first visit).
+    if (this.hud.btnDaily!.hidden && this.hud.btnBoard!.hidden && this.hud.btnShare!.hidden && !this.params.get("beat")) this.hud.extras!.hidden = true;
     const lines: string[] = [];
     if (this.state === "title" && beat && /^\d+$/.test(beat)) {
       const by = (this.params.get("by") ?? "").slice(0, 16) || "A friend";
@@ -475,8 +502,8 @@ export class Game {
     const n = m?.own.length ?? 0;
     // The note and the song button only show on menus (start, pause, game over), never over the action.
     const menu = this.state === "title" || this.state === "dead" || this.state === "paused";
-    this.hud.songs!.hidden = !menu || this.hud.panel!.hidden;
-    this.hud.btnSongs!.textContent = n ? `🎵 MY SONGS (${n}) +` : "🎵 MY SONGS";
+    this.hud.songs!.hidden = !menu || this.hud.panel!.hidden || !shown(this.reveal, "songs");
+    this.label(this.hud.btnSongs!, "songs", n ? `🎵 MY SONGS (${n}) +` : "🎵 MY SONGS");
     const note = this.mixMessage
       ? this.mixMessage
       : n
@@ -501,7 +528,8 @@ export class Game {
     p.querySelector("h1")!.textContent = title;
     p.querySelector("p")!.textContent = text;
     (p.querySelector(".btns") as HTMLElement).hidden = !buttons;
-    this.hud.missions!.innerHTML = buttons && (this.state === "title" || this.state === "dead") ? this.missionsHtml() : "";
+    this.hud.missions!.innerHTML = buttons && (this.state === "title" || this.state === "dead") && shown(this.reveal, "missions") ? this.missionsHtml() : "";
+    this.label(this.hud.btnHangar!, "hangar", "🚀 Hangar");
     this.hud.btnHead!.textContent = this.head.active ? "🙂 Head controls ON (turn off)" : "🙂 Play with your head";
     this.hud.btnHead!.classList.toggle("primary", !this.head.active);
     this.hud.btnKeys!.textContent = this.state === "dead" ? "▶ Play again" : this.head.active ? "▶ Start now" : "⌨ Keyboard / touch";
@@ -722,6 +750,7 @@ export class Game {
     if (daily) opts.tutorial = false;
     this.boardLine = "";
     this.shareNote = "";
+    this.seen("missions"); // they were on screen before this run
     const seedParam = this.params.get("seed");
     const seed = daily ? dailySeed(daily) : (opts.seed ?? (seedParam ? Number(seedParam) : Date.now()));
     const tutParam = this.params.get("tutorial");
@@ -785,6 +814,12 @@ export class Game {
       this.newBest = true;
       localStorage.setItem(STORE_BEST, String(score));
     }
+    const before = this.reveal.runs;
+    this.reveal.runs++;
+    this.saveReveal();
+    const unlocked = newlyShown(before, this.reveal.runs);
+    const NAMES: Record<Feature, string> = { missions: "Missions", hangar: "Hangar", daily: "Daily challenge", board: "Leaderboard", songs: "My songs", rank: "Pilot rank" };
+    if (unlocked.length) setTimeout(() => this.popup(`NEW: ${unlocked.filter((f) => f !== "rank").map((f) => NAMES[f]).join(" + ")}!`, "#ff7ad9", 0.3), 600);
     this.showGameOver();
     this.submitScore();
   }

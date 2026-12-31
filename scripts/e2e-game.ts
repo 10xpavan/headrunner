@@ -15,9 +15,15 @@ function check(ok: boolean, what: string, detail = "") {
 
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 
-async function open(url: string, vp = { width: 1280, height: 720 }, touch = false) {
+async function open(url: string, vp = { width: 1280, height: 720 }, touch = false, fresh = false) {
   const ctx = await browser.newContext({ viewport: vp, hasTouch: touch, isMobile: touch });
   const page = await ctx.newPage();
+  // Most checks play as a returning player with every menu unlocked; `fresh` is a true first visit.
+  if (!fresh)
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("nodrunner.reveal"))
+        localStorage.setItem("nodrunner.reveal", JSON.stringify({ runs: 10, seen: ["missions", "hangar", "daily", "board", "songs", "rank"] }));
+    });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -223,6 +229,34 @@ async function botStep(page: Page): Promise<string> {
   const size = await page.evaluate(() => (window as any).__game.size());
   check(size === "1600x800", "game resizes with the window", size);
   check(errors.length === 0, "no browser errors (resize)", errors.join(" | "));
+  await ctx.close();
+}
+
+// ---- 1b. Evolved UI: a first visit shows only Play; menus appear after runs, marked NEW!
+{
+  const { page, ctx, errors } = await open("/?seed=3&tutorial=0", undefined, false, true);
+  const vis = (sel: string) => page.locator(sel).first().isVisible();
+  check(!(await vis('[data-act="hangar"]')) && !(await vis("#hud .missions .mi")) && !(await vis('[data-x="daily"]')), "first visit: only the Play buttons (no hangar, missions or daily yet)");
+  check(await vis('[data-act="keys"]'), "first visit: Play is there");
+  const endRun = async () => {
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    await page.evaluate(() => ((window as any).__game.scene().world.alive = false));
+    await page.waitForTimeout(400);
+  };
+  await endRun();
+  check((await vis('[data-act="hangar"]')) && (await page.locator('[data-act="hangar"] .new').count()) === 1, "after the first run: Hangar appears with a NEW! tag");
+  check(await vis("#hud .missions .mi"), "after the first run: missions appear");
+  check(/5 gaps/.test((await page.locator("#hud .missions").textContent()) ?? ""), "the first mission is an easy one (5 gaps)");
+  check(!(await vis('[data-x="board"]')), "the leaderboard waits for the second run");
+  await page.waitForTimeout(1700); // restart is allowed 1.5 s after a crash
+  await endRun();
+  check((await vis('[data-x="board"]')) && (await vis('[data-x="daily"]')), "after the second run: Daily challenge and Leaderboard appear");
+  await page.click('[data-act="hangar"]');
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+  check((await page.locator('[data-act="hangar"] .new').count()) === 0, "NEW! goes away once you've opened it");
+  check(errors.length === 0, "no browser errors (first visit)", errors.join(" | "));
   await ctx.close();
 }
 
