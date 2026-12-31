@@ -1,0 +1,134 @@
+import { test, expect } from "bun:test";
+import { GestureDetector, type FaceSample, type Gesture } from "../../src/head/gestures";
+
+// A fake face: eyes 0.12 apart, centred at (cx, cy), rotated by tiltDeg (negative = player's left).
+function face(t: number, cx = 0.5, cy = 0.45, tiltDeg = 0): FaceSample {
+  const a = (tiltDeg * Math.PI) / 180;
+  const half = 0.06;
+  const dx = Math.cos(a) * half;
+  const dy = Math.sin(a) * half;
+  const ey = cy - 0.02;
+  return {
+    t,
+    noseX: cx,
+    noseY: ey + 0.06,
+    eyeAX: cx - dx,
+    eyeAY: ey - dy,
+    eyeBX: cx + dx,
+    eyeBY: ey + dy,
+  };
+}
+
+type Pose = { cx?: number; cy?: number; tilt?: number };
+/** Run a list of [durationMs, pose] steps at 30 fps with optional noise. */
+function run(det: GestureDetector, steps: [number, Pose][], noise = 0): { t: number; g: Gesture }[] {
+  const out: { t: number; g: Gesture }[] = [];
+  let t = 0;
+  let seed = 1;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2 * noise;
+  for (const [dur, p] of steps) {
+    const end = t + dur;
+    for (; t < end; t += 33) {
+      const s = face(t, (p.cx ?? 0.5) + rnd(), (p.cy ?? 0.45) + rnd(), (p.tilt ?? 0) + rnd() * 50);
+      for (const g of det.update(s)) out.push({ t, g });
+    }
+  }
+  return out;
+}
+const names = (r: { g: Gesture }[]) => r.map((e) => e.g);
+
+test("still face: no gestures", () => {
+  const d = new GestureDetector();
+  expect(run(d, [[5000, {}]], 0.002)).toEqual([]);
+});
+
+test("tilt left fires one left, held tilt does not repeat", () => {
+  const d = new GestureDetector({ mode: "tilt" });
+  expect(names(run(d, [[1000, {}], [1500, { tilt: -20 }], [800, {}]]))).toEqual(["left"]);
+});
+
+test("tilt right, back, right again fires twice", () => {
+  const d = new GestureDetector({ mode: "tilt" });
+  const r = run(d, [[1000, {}], [400, { tilt: 20 }], [400, {}], [400, { tilt: 20 }], [400, {}]]);
+  expect(names(r)).toEqual(["right", "right"]);
+});
+
+test("small tilt below threshold does nothing", () => {
+  const d = new GestureDetector({ mode: "tilt" });
+  expect(run(d, [[1000, {}], [1000, { tilt: -7 }], [500, {}]])).toEqual([]);
+});
+
+test("lean mode: lean left and right", () => {
+  const d = new GestureDetector({ mode: "lean" });
+  const r = run(d, [[1000, {}], [400, { cx: 0.44 }], [400, {}], [400, { cx: 0.56 }], [400, {}]]);
+  expect(names(r)).toEqual(["left", "right"]);
+});
+
+test("lean mode ignores tilt, tilt mode ignores lean", () => {
+  expect(run(new GestureDetector({ mode: "lean" }), [[1000, {}], [500, { tilt: -20 }], [500, {}]])).toEqual([]);
+  expect(run(new GestureDetector({ mode: "tilt" }), [[1000, {}], [500, { cx: 0.42 }], [500, {}]])).toEqual([]);
+});
+
+test("quick move up is a jump, and coming back down is not a slide", () => {
+  const d = new GestureDetector();
+  const r = run(d, [[1000, {}], [300, { cy: 0.41 }], [1000, {}]]);
+  expect(names(r)).toEqual(["jump"]);
+});
+
+test("quick move down is a slide, coming back up is not a jump", () => {
+  const d = new GestureDetector();
+  const r = run(d, [[1000, {}], [300, { cy: 0.49 }], [1000, {}]]);
+  expect(names(r)).toEqual(["slide"]);
+});
+
+test("slow drift down (slouching) does not slide", () => {
+  const d = new GestureDetector();
+  const steps: [number, Pose][] = [[1000, {}]];
+  for (let i = 1; i <= 60; i++) steps.push([100, { cy: 0.45 + i * 0.001 }]);
+  expect(run(d, steps)).toEqual([]);
+});
+
+test("jump then slide in a row both register", () => {
+  const d = new GestureDetector();
+  const r = run(d, [[1000, {}], [300, { cy: 0.41 }], [500, {}], [300, { cy: 0.49 }], [500, {}]]);
+  expect(names(r)).toEqual(["jump", "slide"]);
+});
+
+test("higher sensitivity catches smaller moves", () => {
+  const steps: [number, Pose][] = [[1000, {}], [500, { tilt: -9 }], [500, {}]];
+  expect(run(new GestureDetector({ sensitivity: 1 }), steps)).toEqual([]);
+  expect(names(run(new GestureDetector({ sensitivity: 1.6 }), steps))).toEqual(["left"]);
+});
+
+test("recalibrate adopts a new resting position", () => {
+  const d = new GestureDetector({ mode: "tilt" });
+  run(d, [[1000, {}]]);
+  d.recalibrate();
+  // Now resting tilted 10 degrees; a further 15 to the left should fire, returning to 10 should not fire right.
+  const r: Gesture[] = [];
+  let t = 2000;
+  for (const [dur, tilt] of [[800, -10], [400, -28], [600, -10]] as const) {
+    for (const end = t + dur; t < end; t += 33) r.push(...d.update(face(t, 0.5, 0.45, tilt)));
+  }
+  expect(r).toEqual(["left"]);
+});
+
+test("losing the face clears state without errors", () => {
+  const d = new GestureDetector();
+  run(d, [[1000, {}]]);
+  d.lost();
+  expect(d.debug.tracking).toBe(false);
+  expect(d.update(face(5000))).toEqual([]);
+});
+
+test("started slightly tilted, then sat straight: both directions still work after a moment", () => {
+  const d = new GestureDetector({ mode: "tilt" });
+  // Rests at -9 degrees while calibrating, then sits straight (that is +9 from the old rest: below the trigger).
+  const r = run(d, [[600, { tilt: -9 }], [5000, {}], [400, { tilt: -20 }], [600, {}], [400, { tilt: 20 }], [600, {}]]);
+  expect(names(r)).toEqual(["left", "right"]);
+});
+
+test("a held lean in tilt mode is not mistaken for anything", () => {
+  const d = new GestureDetector({ mode: "tilt" });
+  expect(run(d, [[1000, {}], [4000, { cx: 0.44 }], [1000, {}]])).toEqual([]);
+});

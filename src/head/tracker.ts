@@ -1,0 +1,201 @@
+// Runs the webcam through MediaPipe Face Landmarker, entirely on this device.
+// Video never leaves the browser.
+
+import { FaceLandmarker, FilesetResolver, type NormalizedLandmark } from "@mediapipe/tasks-vision";
+import type { FaceSample } from "./gestures";
+import { reportError } from "../ui/errors";
+
+const WASM_PATH = `${import.meta.env.BASE_URL}mediapipe`;
+const MODEL_PATH = `${import.meta.env.BASE_URL}models/face_landmarker.task`;
+
+// Landmark numbers in MediaPipe's face mesh.
+const NOSE_TIP = 1;
+const EYE_OUTER_1 = 33;
+const EYE_OUTER_2 = 263;
+
+export interface FrameInfo {
+  sample: FaceSample | null; // null when no face
+  landmarks: NormalizedLandmark[] | null; // raw (not mirrored)
+  inferenceMs: number;
+}
+
+/** A plain-English explanation for camera errors. */
+export function explainCameraError(e: unknown): string {
+  const name = (e as { name?: string })?.name ?? "";
+  switch (name) {
+    case "NotAllowedError":
+    case "SecurityError":
+      return "The camera was blocked. Click the camera icon in the address bar (or the padlock), choose Allow, then press Start camera again.";
+    case "NotFoundError":
+    case "NotSupportedError":
+    case "OverconstrainedError":
+      return "No camera was found. Plug in or switch on a webcam, then press Start camera again.";
+    case "NotReadableError":
+    case "AbortError":
+      return "The camera is busy. Close other apps or tabs using it (Zoom, Meet, Teams, another game tab), then press Start camera again.";
+    default:
+      return `The camera could not start (${name || "unknown reason"}). Check that a webcam is connected and no other app is using it, then press Start camera again.`;
+  }
+}
+
+export class HeadTracker {
+  private landmarker: FaceLandmarker | null = null;
+  private video: HTMLVideoElement | null = null;
+  private stream: MediaStream | null = null;
+  private running = false;
+  private lastVideoTime = -1;
+  private lastErrorKey = "";
+  private fileset: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>> | null = null;
+  private speedSamples: number[] = [];
+  private speedChecked = false;
+  private switching = false;
+  private lastTimestamp = 0;
+  delegate: "GPU" | "CPU" | "none" = "none";
+  onFrame: (f: FrameInfo) => void = () => {};
+  /** Called after switching from graphics card to processor; positions shift slightly, so recentre. */
+  onDelegateChange: () => void = () => {};
+
+  get ready(): boolean {
+    return this.landmarker !== null;
+  }
+
+  /** Downloads and starts the face model. Tries the graphics card first, then the processor. */
+  async init(): Promise<void> {
+    if (this.landmarker) return;
+    const fileset = await FilesetResolver.forVisionTasks(WASM_PATH);
+    this.fileset = fileset;
+    const make = (delegate: "GPU" | "CPU") => this.make(delegate);
+    const forceCpu = new URLSearchParams(location.search).get("device") === "cpu";
+    try {
+      if (forceCpu) throw new Error("processor-only mode requested with ?device=cpu");
+      this.landmarker = await make("GPU");
+      this.delegate = "GPU";
+    } catch (e) {
+      console.warn("GPU face tracking unavailable, using CPU", e);
+      this.landmarker = await make("CPU");
+      this.delegate = "CPU";
+    }
+  }
+
+  private make(delegate: "GPU" | "CPU"): Promise<FaceLandmarker> {
+    return FaceLandmarker.createFromOptions(this.fileset!, {
+        baseOptions: { modelAssetPath: MODEL_PATH, delegate },
+        runningMode: "VIDEO",
+        numFaces: 1,
+        minFaceDetectionConfidence: 0.5,
+        minFacePresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5,
+        outputFaceBlendshapes: false,
+        outputFacialTransformationMatrixes: false,
+      });
+  }
+
+  /** Some computers have a slow or emulated graphics card. If face detection is slow on it, try the processor. */
+  private checkSpeed(ms: number): void {
+    if (this.delegate !== "GPU" || this.speedChecked) return;
+    this.speedSamples.push(ms);
+    if (this.speedSamples.length < 30) return;
+    this.speedChecked = true;
+    const sorted = [...this.speedSamples].sort((a, b) => a - b);
+    const median = sorted[15]!;
+    if (median < 40) return;
+    console.info(`Graphics card detection is slow (${median.toFixed(0)} ms), switching to processor`);
+    this.switching = true;
+    this.make("CPU")
+      .then((cpu) => {
+        this.landmarker?.close();
+        this.landmarker = cpu;
+        this.delegate = "CPU";
+        this.lastTimestamp = 0;
+        this.onDelegateChange();
+      })
+      .catch((e) => console.warn("Could not switch to processor", e))
+      .finally(() => (this.switching = false));
+  }
+
+  async startCamera(video: HTMLVideoElement): Promise<void> {
+    this.stopCamera();
+    this.video = video;
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
+    });
+    video.srcObject = this.stream;
+    video.muted = true;
+    video.playsInline = true;
+    await video.play();
+    this.running = true;
+    this.lastVideoTime = -1;
+    this.scheduleNext();
+  }
+
+  stopCamera(): void {
+    this.running = false;
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    if (this.video) this.video.srcObject = null;
+  }
+
+  get cameraOn(): boolean {
+    return this.running;
+  }
+
+  get cameraLabel(): string {
+    return this.stream?.getVideoTracks()[0]?.label ?? "";
+  }
+
+  private scheduleNext(): void {
+    if (!this.running || !this.video) return;
+    const v = this.video as HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: () => void) => number;
+    };
+    // Run as soon as each new camera frame arrives, for the lowest delay.
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => this.tick());
+    else requestAnimationFrame(() => this.tick());
+  }
+
+  private tick(): void {
+    try {
+      const v = this.video;
+      if (!this.running || !v || !this.landmarker || this.switching) return;
+      if (v.readyState >= 2 && v.currentTime !== this.lastVideoTime) {
+        this.lastVideoTime = v.currentTime;
+        // MediaPipe needs timestamps that always go up.
+        const now = Math.max(performance.now(), this.lastTimestamp + 1);
+        this.lastTimestamp = now;
+        const res = this.landmarker.detectForVideo(v, now);
+        const inferenceMs = performance.now() - now;
+        this.checkSpeed(inferenceMs);
+        const lm = res.faceLandmarks[0] ?? null;
+        let sample: FaceSample | null = null;
+        if (lm) {
+          const n = lm[NOSE_TIP]!;
+          const a = lm[EYE_OUTER_1]!;
+          const b = lm[EYE_OUTER_2]!;
+          // Mirror x so "left" means the player's left, like looking in a mirror.
+          // Scale y by the frame's shape so angles and distances are true (x and y in the same units).
+          const r = v.videoWidth > 0 ? v.videoHeight / v.videoWidth : 0.75;
+          sample = {
+            t: now,
+            noseX: 1 - n.x,
+            noseY: n.y * r,
+            eyeAX: 1 - a.x,
+            eyeAY: a.y * r,
+            eyeBX: 1 - b.x,
+            eyeBY: b.y * r,
+          };
+        }
+        this.onFrame({ sample, landmarks: lm, inferenceMs });
+      }
+    } catch (e) {
+      // Report each distinct problem once instead of 30 times a second.
+      const key = String(e);
+      if (key !== this.lastErrorKey) {
+        this.lastErrorKey = key;
+        reportError(e, "Face tracking hit a problem on a video frame.");
+      }
+    } finally {
+      this.scheduleNext();
+    }
+  }
+}

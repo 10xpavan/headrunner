@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nod Runner: head controls test</title>
+    <link rel="stylesheet" href="/src/headtest.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Nod Runner <span>head controls test</span></h1>
+      <p class="privacy">🔒 Your camera video stays on this computer. Nothing is uploaded.</p>
+    </header>
+
+    <main>
+      <section class="cam">
+        <div class="video-wrap">
+          <video id="video" playsinline muted></video>
+          <canvas id="overlay"></canvas>
+          <div id="cam-placeholder">
+            <p>Press <b>Start camera</b> and allow camera access.</p>
+            <p class="small">Sit about an arm's length from the screen, face lit from the front.</p>
+          </div>
+        </div>
+        <p id="status" class="status">Not started.</p>
+        <div class="buttons">
+          <button id="start" class="primary" type="button">Start camera</button>
+          <button id="recal" type="button" disabled>Recentre (sit still)</button>
+          <button id="reset" type="button">Reset counts</button>
+        </div>
+        <div class="settings">
+          <div class="row">
+            <span class="label">Left/right by:</span>
+            <div class="seg" role="radiogroup">
+              <button type="button" data-mode="tilt" role="radio">Tilting head</button>
+              <button type="button" data-mode="lean" role="radio">Leaning body</button>
+            </div>
+          </div>
+          <label class="row">
+            <span class="label">Sensitivity:</span>
+            <input id="sens" type="range" min="0.5" max="2" step="0.1" value="1" />
+            <output id="sens-out">1.0</output>
+          </label>
+        </div>
+      </section>
+
+      <section class="results">
+        <div class="tiles">
+          <div class="tile" data-g="left"><div class="arrow">◀</div><div class="name">Left</div><div class="count">0</div></div>
+          <div class="tile" data-g="jump"><div class="arrow">▲</div><div class="name">Jump</div><div class="count">0</div></div>
+          <div class="tile" data-g="slide"><div class="arrow">▼</div><div class="name">Slide</div><div class="count">0</div></div>
+          <div class="tile" data-g="right"><div class="arrow">▶</div><div class="name">Right</div><div class="count">0</div></div>
+        </div>
+        <p class="hint">Each move should light up its box <b>once</b>. Try each one 5 times.</p>
+
+        <div class="meters">
+          <div class="meter">
+            <div class="meter-label">Left / right (<span id="lat-name">tilt</span>)</div>
+            <div class="bar horiz"><i class="thr l"></i><i class="thr r"></i><b id="lat-dot"></b></div>
+          </div>
+          <div class="meter">
+            <div class="meter-label">Up / down</div>
+            <div class="bar horiz"><i class="thr l"></i><i class="thr r"></i><b id="vert-dot"></b></div>
+            <div class="meter-ends"><span>up</span><span>down</span></div>
+          </div>
+        </div>
+
+        <dl class="stats">
+          <div><dt>Face</dt><dd id="st-face">–</dd></div>
+          <div><dt>Frames a second</dt><dd id="st-fps">–</dd></div>
+          <div><dt>Detection time</dt><dd id="st-ms">–</dd></div>
+          <div><dt>Runs on</dt><dd id="st-dev">–</dd></div>
+        </dl>
+
+        <h2>Last moves</h2>
+        <ol id="log" class="log"></ol>
+
+        <button id="copy-report" type="button" class="ghost">Copy test report</button>
+      </section>
+    </main>
+
+    <script type="module" src="/src/headtest.ts"></script>
+  </body>
+</html>

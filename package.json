@@ -1,0 +1,23 @@
+{
+  "name": "nod-runner",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "copy-wasm": "mkdir -p public/mediapipe && cp node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.* public/mediapipe/",
+    "postinstall": "bun run copy-wasm",
+    "dev": "bun run copy-wasm && bunx --bun vite --host 127.0.0.1 --port 5173",
+    "build": "bun run copy-wasm && bunx --bun tsc --noEmit -p . && bunx --bun vite build",
+    "typecheck": "bunx --bun tsc --noEmit -p .",
+    "test": "bun test tests/unit",
+    "e2e": "bun scripts/e2e.ts"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.5.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "playwright": "^1.66.1",
+    "typescript": "^5.9.0",
+    "vite": "^8.4.6"
+  }
+}

@@ -1,0 +1,19 @@
+# Credits
+
+Every third-party library, model and asset used by Nod Runner, with its licence.
+
+## Shipped with the game
+
+| Item | Used for | Source | Licence |
+| --- | --- | --- | --- |
+| MediaPipe Tasks Vision (`@mediapipe/tasks-vision`) | Face tracking in the browser | https://github.com/google-ai-edge/mediapipe | Apache-2.0 |
+| Face Landmarker model (`face_landmarker.task`) | Face tracking model | https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker (model card: https://huggingface.co/litert-community/MediaPipe-FaceLandmarker) | Apache-2.0 |
+
+## Development tools only (not shipped)
+
+| Item | Used for | Source | Licence |
+| --- | --- | --- | --- |
+| Vite | Dev server and build | https://github.com/vitejs/vite | MIT |
+| TypeScript | Language | https://github.com/microsoft/TypeScript | Apache-2.0 |
+| Playwright | Headless browser tests | https://github.com/microsoft/playwright | Apache-2.0 |
+| MediaPipe test photo (`portrait.jpg`) | Fake webcam video for automated tests; downloaded locally, never committed or shipped | https://storage.googleapis.com/mediapipe-assets/portrait.jpg | Test asset in the MediaPipe repository |
