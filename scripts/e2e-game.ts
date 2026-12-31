@@ -389,6 +389,73 @@ async function botStep(page: Page): Promise<string> {
   await ctx.close();
 }
 
+// ---- 3d. Online: leaderboard screen, nickname, score submission, daily challenge, share, "beat my score" link.
+//      The server is simulated here (it's tested on its own in tests/unit/scores-api.test.ts).
+{
+  const { page, ctx, errors } = await open("/?seed=6&tutorial=0&beat=4321&by=Asha&daily=1");
+  const posted: any[] = [];
+  await page.route("**/api/scores**", async (route) => {
+    const req = route.request();
+    if (req.method() === "POST") {
+      posted.push(JSON.parse(req.postData() ?? "{}"));
+      return route.fulfill({ json: { ok: true, ranks: { week: 3, all: 17, ...(posted.at(-1).daily ? { day: 2 } : {}) } } });
+    }
+    const board = new URL(req.url()).searchParams.get("board");
+    return route.fulfill({ json: { board, scores: [{ name: "Asha", score: 4321, distance: 3000 }, { name: "TestPilot", score: 900, distance: 800 }] } });
+  });
+  const note = await page.locator("#hud .extras small").textContent();
+  check(/Asha scored 4,321/.test(note ?? ""), "a \"beat my score\" link shows who to beat on the start screen", note ?? "");
+  check(await page.locator('[data-x="daily"]').isVisible(), "Daily challenge button on the start screen");
+  await page.click('[data-x="board"]');
+  await page.waitForTimeout(300);
+  check(await page.locator("#boards").isVisible(), "leaderboard screen opens");
+  check((await page.locator("#boards .rows li").count()) === 2, "leaderboard lists the top scores");
+  await page.fill("#boards .nick input", "sh1t");
+  await page.click('#boards .nick button[type="submit"]');
+  await page.waitForTimeout(150);
+  check(/friendlier/.test((await page.locator("#boards .nick small").textContent()) ?? ""), "rude nicknames are refused");
+  await page.fill("#boards .nick input", "TestPilot");
+  await page.click('#boards .nick button[type="submit"]');
+  await page.waitForTimeout(300);
+  check((await page.locator("#boards .rows li.me").count()) === 1, "your nickname is saved and highlighted on the board");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(150);
+  check(!(await page.locator("#boards").isVisible()) && (await state(page)).state === "title", "Escape closes the leaderboard");
+  // Daily challenge: the same course (seed) for everyone today.
+  await page.click('[data-x="daily"]');
+  await page.waitForTimeout(300);
+  const d = await page.evaluate(() => {
+    const g = (window as any).__game.scene();
+    return { day: g.dailyDay, seed: g.world.seed ?? g.world.rngSeed, state: g.state };
+  });
+  check(d.state === "playing" && /^\d{4}-\d{2}-\d{2}$/.test(d.day ?? ""), "Daily challenge starts today's course", JSON.stringify(d));
+  // End the run with a believable score, then check it was sent and ranked.
+  await page.evaluate(async () => {
+    const g = (window as any).__game.scene();
+    const keep = setInterval(() => (g.world.shield = true), 30);
+    await new Promise((r) => setTimeout(r, 4000));
+    clearInterval(keep);
+    g.world.coins += 5; // over the 50-point minimum for the board
+    g.world.shield = false;
+    g.world.alive = false;
+  });
+  await page.waitForTimeout(800);
+  check(posted.length === 1 && posted[0].name === "TestPilot" && posted[0].daily === d.day, "the run is sent to the leaderboard with your nickname", JSON.stringify(posted[0] ?? {}));
+  const line = (await page.locator("#hud .extras small").textContent()) ?? "";
+  check(/#2 today/.test(line) && /#3 this week/.test(line), "game over shows your leaderboard places", line);
+  check(await page.locator('[data-x="share"]').isVisible(), "Share button after a run");
+  await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const dl = page.waitForEvent("download", { timeout: 8000 }).catch(() => null);
+  await page.click('[data-x="share"]');
+  const file = await dl;
+  await page.waitForTimeout(500);
+  check(!!file && file.suggestedFilename() === "nod-runner-score.png", "Share makes a score card picture", file?.suggestedFilename() ?? "no download");
+  const clip = await page.evaluate(() => navigator.clipboard.readText().catch(() => ""));
+  check(/beat=\d+/.test(clip) && /by=TestPilot/.test(clip) && /daily=/.test(clip), "Share copies a \"beat my score\" link", clip);
+  check(errors.length === 0, "no browser errors (online)", errors.join(" | "));
+  await ctx.close();
+}
+
 // ---- 4. Error panel works on the game page.
 {
   const ctx = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });

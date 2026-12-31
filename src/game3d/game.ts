@@ -1,6 +1,8 @@
 // The 3D game: screens (title, countdown, play, pause, game over), the HUD, head controls, and drawing with Three.js.
 // Game rules live in ../game/world.ts; this file only shows them.
 
+import { Online } from "./online";
+import { dailySeed, dayKey } from "../game/online";
 import { MIX_EVERY } from "./music";
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
@@ -99,6 +101,16 @@ export class Game {
   private bestPassed = false;
   private rainbow = false;
   hangarOpen = false;
+  readonly online = new Online();
+  /** The day of the daily challenge being played, or null for a normal run. */
+  dailyDay: string | null = null;
+  private boardLine = "";
+  private shareNote = "";
+
+  /** A menu screen (hangar or leaderboard) is open over the game: game controls are ignored. */
+  get overlayOpen(): boolean {
+    return this.hangarOpen || this.online.open;
+  }
 
   constructor(private container: HTMLElement) {
     this.best = Number(localStorage.getItem(STORE_BEST) ?? 0) || 0;
@@ -145,6 +157,11 @@ export class Game {
       if (e.key === "Escape" && this.hangarOpen) {
         e.stopImmediatePropagation();
         this.closeHangar();
+        return;
+      }
+      if (e.key === "Escape" && this.online.open) {
+        e.stopImmediatePropagation();
+        this.online.hide();
         return;
       }
       if (e.key === "m" || e.key === "M") {
@@ -206,7 +223,9 @@ export class Game {
         background:#0a0620aa;border:1px solid #ff3fd666;border-radius:999px;padding:8px 18px;max-width:90vw;box-shadow:0 0 18px #ff3fd644}
       #hud .panel{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);text-align:center;
         background:linear-gradient(160deg,#1a0c40e6,#0a0620e6);border:2px solid #ff3fd6;border-radius:22px;padding:22px 30px;
-        max-width:92vw;box-shadow:0 0 30px #ff3fd666,inset 0 0 30px #29c8ff22}
+        width:min(620px,92vw);box-sizing:border-box;max-height:92%;overflow-y:auto;overscroll-behavior:contain;
+        box-shadow:0 0 30px #ff3fd666,inset 0 0 30px #29c8ff22}
+      @media (max-width:520px){#hud .panel{padding:16px 14px;top:50%}}
       #hud .panel h1{margin:0 0 10px;font-size:clamp(26px,6vmin,58px);font-weight:900;letter-spacing:4px;
         background:linear-gradient(90deg,#6ff7ff,#ff4fd8,#ffd23f);-webkit-background-clip:text;background-clip:text;color:transparent;
         text-shadow:none;filter:drop-shadow(0 0 12px #ff3fd688)}
@@ -220,6 +239,36 @@ export class Game {
       #hud .audiobar button{position:static;pointer-events:auto;cursor:pointer;background:#ffffff14;color:#fff;border:1px solid #ffffff44;
         border-radius:999px;font:700 12px Orbitron,system-ui,sans-serif;padding:4px 10px}
       #hud .audiobar button[hidden]{display:none}
+      #hud .extras{margin:10px auto 0;display:flex;flex-wrap:wrap;gap:6px 8px;justify-content:center;max-width:520px}
+      #hud .extras[hidden]{display:none}
+      #hud .extras button{pointer-events:auto;cursor:pointer;background:#ffe06614;color:#ffe066;border:1px solid #ffe06688;border-radius:999px;font:700 12px Orbitron,system-ui,sans-serif;padding:6px 12px}
+      #hud .extras button.hot{background:#ffe066;color:#1a0c40;box-shadow:0 0 14px #ffe06688}
+      #hud .extras button[hidden]{display:none}
+      #hud .extras small{flex-basis:100%;font:12px system-ui,sans-serif;color:#ffe9a8;text-shadow:none}
+      #hud .extras small:empty{display:none}
+      #boards{position:fixed;left:50%;top:5%;transform:translateX(-50%);width:min(560px,94vw);max-height:84vh;overflow:auto;z-index:20;
+        font-family:Orbitron,system-ui,sans-serif;color:#fff;background:linear-gradient(160deg,#1a0c40f2,#0a0620f2);
+        border:2px solid #ffe066;border-radius:22px;padding:18px 20px;box-shadow:0 0 30px #ffe06655}
+      #boards[hidden]{display:none}
+      #boards h2{margin:0;font-size:22px;letter-spacing:3px;color:#ffe066}
+      #boards .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+      #boards button{cursor:pointer;font:700 12px Orbitron,system-ui,sans-serif;color:#fff;border-radius:999px;padding:7px 12px;background:#ffffff10;border:2px solid #ffffff44}
+      #boards button.on{border-color:#ffe066;background:#ffe06633}
+      #boards .nick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;font-size:12px}
+      #boards .nick input{flex:1;min-width:120px;font:600 15px system-ui,sans-serif;padding:7px 10px;border-radius:10px;border:2px solid #ffffff44;background:#0006;color:#fff}
+      #boards .nick small{flex-basis:100%;font:12px system-ui,sans-serif;color:#7dffb0}
+      #boards .nick small:empty{display:none}
+      #boards .tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+      #boards .rows{list-style:none;margin:0;padding:0}
+      #boards .rows li{display:grid;grid-template-columns:34px 1fr auto 70px;gap:8px;align-items:center;padding:7px 8px;border-radius:10px;font-size:14px}
+      #boards .rows li:nth-child(odd){background:#ffffff08}
+      #boards .rows li.me{background:#ffe06633;outline:1px solid #ffe066}
+      #boards .rows li b{color:#ffe066}
+      #boards .rows li span{font-family:system-ui,sans-serif;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      #boards .rows li em{font-style:normal;color:#6ff7ff}
+      #boards .rows li small{color:#cfe;text-align:right;font:12px system-ui,sans-serif}
+      #boards .rows li.msg{display:block;font:14px system-ui,sans-serif;color:#cfe;text-align:center;padding:16px}
+      #boards .fine{font:11px system-ui,sans-serif;color:#aab;margin:12px 0 0;text-align:center}
       #hud .songs{margin:12px auto 0;display:flex;flex-wrap:wrap;gap:6px 10px;justify-content:center;align-items:center;max-width:460px}
       #hud .songs[hidden]{display:none}
       #hud .songs button{pointer-events:auto;cursor:pointer;background:#ffffff14;color:#fff;border:1px solid #ffffff55;border-radius:999px;font:700 12px Orbitron,system-ui,sans-serif;padding:5px 12px}
@@ -280,7 +329,7 @@ export class Game {
         <button data-act="keys">⌨ Keyboard / touch</button>
         <button data-act="hangar">🚀 Hangar</button>
         <button data-act="recal" hidden>⟲ Redo head setup</button>
-      </div><div class="songs" hidden><button class="mashup2" title="Mashup: blend into a new song every few clean walls">🎧 MASHUP OFF</button><button class="songsbtn" title="Play your own songs (they stay on this device)">🎵 MY SONGS</button>
+      </div><div class="extras" hidden><button data-x="daily">📅 DAILY CHALLENGE</button><button data-x="board">🏆 LEADERBOARD</button><button data-x="share">📤 SHARE</button><small></small></div><div class="songs" hidden><button class="mashup2" title="Mashup: blend into a new song every few clean walls">🎧 MASHUP OFF</button><button class="songsbtn" title="Play your own songs (they stay on this device)">🎵 MY SONGS</button>
         <input type="file" accept="audio/*" multiple hidden><small></small></div></div>`;
     document.body.appendChild(hud);
     for (const k of ["score", "coins", "combo", "best", "powers", "prompt", "panel", "mute", "pausebtn", "count"]) this.hud[k] = hud.querySelector(`.${k}`)!;
@@ -294,6 +343,11 @@ export class Game {
     this.hud.btnMix = hud.querySelector(".mashup")!;
     this.hud.btnSongs = hud.querySelector(".songsbtn")!;
     this.hud.btnMix2 = hud.querySelector(".mashup2")!;
+    this.hud.extras = hud.querySelector(".extras")!;
+    this.hud.btnDaily = hud.querySelector('[data-x="daily"]')!;
+    this.hud.btnBoard = hud.querySelector('[data-x="board"]')!;
+    this.hud.btnShare = hud.querySelector('[data-x="share"]')!;
+    this.hud.extrasNote = hud.querySelector(".extras small")!;
     this.hud.songs = hud.querySelector(".songs")!;
     this.hud.mixNote = hud.querySelector(".songs small")!;
     const fileInput = hud.querySelector(".songs input") as HTMLInputElement;
@@ -329,6 +383,31 @@ export class Game {
       if (this.state === "title" || this.state === "dead") this.startRun({ tutorial: this.state === "title" ? undefined : false });
     });
     stop(this.hud.btnHangar!, () => this.openHangar());
+    stop(this.hud.btnDaily!, () => {
+      this.audio.unlock();
+      this.startRun({ daily: dayKey(), tutorial: false, countdown: this.head.status === "ready" });
+    });
+    stop(this.hud.btnBoard!, () => {
+      this.hud.panel!.hidden = true;
+      this.online.show(this.dailyDay ? "day" : "week");
+    });
+    this.online.onClose = () => this.refreshPanel();
+    stop(this.hud.btnShare!, () => {
+      const w = this.world;
+      this.shareNote = "Making your score card…";
+      this.updateExtras();
+      void this.online
+        .share({ score: w.score, distance: w.distance, bestCombo: w.bestCombo, daily: this.dailyDay ?? undefined })
+        .then((msg) => {
+          this.shareNote = msg;
+          this.updateExtras();
+        })
+        .catch((e) => {
+          this.shareNote = "Couldn't share this time.";
+          this.updateExtras();
+          console.warn("Share failed", e);
+        });
+    });
     this.audio.onReady = (m) => {
       m.onTrack = (t) => {
         if (this.state === "playing" || this.state === "countdown") this.popup(`♫ ${t.name}`, "#3fffd8", 0.18);
@@ -362,6 +441,26 @@ export class Game {
     });
     this.updateMuteButton();
     this.updateMixButtons();
+  }
+
+  private updateExtras(): void {
+    const menu = (this.state === "title" || this.state === "dead") && !this.hud.panel!.hidden;
+    this.hud.extras!.hidden = !menu;
+    if (!menu) return;
+    this.hud.btnShare!.hidden = this.state !== "dead";
+    const beat = this.params.get("beat");
+    this.hud.btnDaily!.classList.toggle("hot", !!this.params.get("daily") && this.state === "title");
+    this.hud.btnDaily!.textContent = this.state === "dead" && this.dailyDay ? "📅 TRY THE DAILY AGAIN" : "📅 DAILY CHALLENGE";
+    const lines: string[] = [];
+    if (this.state === "title" && beat && /^\d+$/.test(beat)) {
+      const by = (this.params.get("by") ?? "").slice(0, 16) || "A friend";
+      lines.push(`${by} scored ${Number(beat).toLocaleString()}${this.params.get("daily") ? " on a daily challenge" : ""}. Can you beat it?`);
+    }
+    if (this.state === "dead") {
+      if (this.boardLine) lines.push(this.boardLine);
+      if (this.shareNote) lines.push(this.shareNote);
+    }
+    this.hud.extrasNote!.textContent = lines.join("  ·  ");
   }
 
   private mixMessage = "";
@@ -409,6 +508,7 @@ export class Game {
     this.hud.btnKeys!.classList.toggle("primary", this.head.active);
     this.hud.btnRecal!.hidden = !(this.head.status === "ready");
     this.updateMixButtons();
+    this.updateExtras();
   }
 
   private popup(text: string, color: string, yFrac = 0.55): void {
@@ -593,7 +693,7 @@ export class Game {
   }
 
   private refreshPanel(): void {
-    if (this.hangarOpen) return;
+    if (this.overlayOpen) return;
     if (this.state === "title") this.showTitle();
     else if (this.state === "dead") this.showGameOver();
     else if (this.state === "paused") this.showPaused();
@@ -609,15 +709,21 @@ export class Game {
       : "Steer with your head: tilt left or right, nod up or down.";
     this.setPanel(
       "NOD RUNNER",
-      ["Fly through the gaps. Don't hit the walls!", "", headLine, "", this.inputHint(), this.head.active ? "" : "Keys: ← → move   ↑ jump   ↓ slide   M sound"]
+      ["Fly through the gaps. Don't hit the walls!", "", headLine, "", this.inputHint(), this.head.active || matchMedia("(hover: none)").matches ? "" : "Keys: ← → move   ↑ jump   ↓ slide   M sound"]
         .filter((l, i, a) => l || (i > 0 && a[i - 1])).join("\n"),
       true,
     );
   }
 
-  startRun(opts: { tutorial?: boolean; seed?: number; countdown?: boolean } = {}): void {
+  startRun(opts: { tutorial?: boolean; seed?: number; countdown?: boolean; daily?: string } = {}): void {
+    // Playing again after a daily challenge stays on the daily course (same day).
+    const daily = opts.daily ?? (this.state === "dead" && this.dailyDay === dayKey() ? this.dailyDay : undefined);
+    this.dailyDay = daily ?? null;
+    if (daily) opts.tutorial = false;
+    this.boardLine = "";
+    this.shareNote = "";
     const seedParam = this.params.get("seed");
-    const seed = opts.seed ?? (seedParam ? Number(seedParam) : Date.now());
+    const seed = daily ? dailySeed(daily) : (opts.seed ?? (seedParam ? Number(seedParam) : Date.now()));
     const tutParam = this.params.get("tutorial");
     const wantTutorial =
       opts.tutorial ?? (tutParam === "1" ? true : tutParam === "0" ? false : !localStorage.getItem(STORE_TUTORIAL));
@@ -638,6 +744,7 @@ export class Game {
       setTimeout(() => this.popup(`DAILY BONUS +${bonus} ◆`, "#ffe066", 0.18), 400);
     }
     this.setPanel("", "");
+    if (daily) setTimeout(() => this.popup(`DAILY CHALLENGE · ${daily}`, "#ffe066", 0.3), 300);
     console.info(`Run ${this.runs} started (seed ${seed}${wantTutorial ? ", tutorial" : ""})`);
     if (opts.countdown) this.startCountdown();
     else {
@@ -679,6 +786,27 @@ export class Game {
       localStorage.setItem(STORE_BEST, String(score));
     }
     this.showGameOver();
+    this.submitScore();
+  }
+
+  /** Send the run to the leaderboard (only with a nickname; the tutorial doesn't count). */
+  private submitScore(): void {
+    const w = this.world;
+    if (this.tutorial || w.score < 50) return;
+    if (!this.online.nickname) {
+      this.boardLine = "Pick a nickname in 🏆 LEADERBOARD to get your scores on the board.";
+      this.updateExtras();
+      return;
+    }
+    const run = { name: this.online.nickname, score: w.score, distance: w.distance, coins: w.coins, gates: w.gatesCleared, nearMisses: w.nearMisses, time: w.time, daily: this.dailyDay ?? undefined };
+    void this.online.submit(run).then((r) => {
+      if (this.state !== "dead" || this.world !== w) return;
+      if (r.ok && r.ranks) {
+        const parts = [r.ranks.day ? `#${r.ranks.day} today` : "", `#${r.ranks.week} this week`, `#${r.ranks.all} all time`].filter(Boolean);
+        this.boardLine = `🏆 ${parts.join(" · ")}`;
+      } else this.boardLine = r.why && r.why !== "no-name" ? `Leaderboard: ${r.why}` : "";
+      this.updateExtras();
+    });
   }
 
   private lastPrevBest = 0;
@@ -728,7 +856,7 @@ export class Game {
   private onControl(e: ControlEvent): void {
     this.audio.unlock();
     const fromHead = e.source === "head";
-    if (this.head.wizard.open || this.hangarOpen) return;
+    if (this.head.wizard.open || this.overlayOpen) return;
     switch (this.state) {
       case "title":
         // Hands-free start: only a nod up counts, then a 3-2-1 countdown (so it can't start by accident).

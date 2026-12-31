@@ -2,7 +2,9 @@
 
 ## Current state (updated 2026-12-31, after the complete brief)
 
-**Stage 5 (missions, unlocks, combos): built, waiting for the owner to test.** `src/game/missions.ts` (3 missions that refresh and get harder), `src/game/shop.ts` (gems, hangar of 5 ships and 5 trails, daily bonus +100), near misses add to the combo, gold "YOUR BEST" flag on the track. Checks in scripts/e2e-game.ts section 3b.
+**Stage 6 (online): built and tested locally; waiting for the owner to sign in to Cloudflare so it can go online.** Leaderboard API (functions/api/scores.ts + D1), weekly/all-time/daily boards, nickname with rude-word filter, impossible-score check, daily challenge (same course for everyone each UTC day), share (score card picture + "beat my score" link), link preview picture and tags. After sign-in: create the D1 database, put its id in wrangler.toml, `bun run deploy`, then test the live site.
+
+**Stage 5 (missions, unlocks, combos): done, the owner confirmed ("everything looks good now", 2026-12-31). Stage 4 (art, sound, effects) also done.** `src/game/missions.ts` (3 missions that refresh and get harder), `src/game/shop.ts` (gems, hangar of 5 ships and 5 trails, daily bonus +100), near misses add to the combo, gold "YOUR BEST" flag on the track. Checks in scripts/e2e-game.ts section 3b.
 
 **Owner's updates (same day):**
 - Position control (head position picks the lane) was built, then reverted at the owner's request (it made steering worse). Back to one lane per tilt; the lane-switch issue is for later.

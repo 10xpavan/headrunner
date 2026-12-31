@@ -1,0 +1,10 @@
+# Cloudflare Pages (free plan): the built game in dist/, the leaderboard API in functions/, scores in a D1 database.
+name = "nod-runner"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nod-runner-scores"
+database_id = "00000000-0000-0000-0000-000000000000" # filled in when the database is created
+migrations_dir = "migrations"

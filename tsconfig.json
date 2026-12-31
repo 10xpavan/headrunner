@@ -14,5 +14,5 @@
     "noUncheckedIndexedAccess": true,
     "types": ["bun", "vite/client"]
   },
-  "include": ["src", "tests", "scripts", "vite.config.ts"]
+  "include": ["src", "tests", "scripts", "functions", "vite.config.ts"]
 }

@@ -72,6 +72,8 @@ export class World {
   rng: Rng;
   objs: Obj[] = [];
   events: GameEvent[] = [];
+  /** The course's seed (the same seed always gives the same course). */
+  readonly seed: number;
   time = 0;
   distance = 0;
   speed: number;
@@ -110,7 +112,8 @@ export class World {
   private startSpeed: number;
 
   constructor(opts: WorldOptions = {}) {
-    this.rng = new Rng(opts.seed ?? Date.now());
+    this.seed = opts.seed ?? Date.now();
+    this.rng = new Rng(this.seed);
     this.autoSpawn = opts.autoSpawn ?? true;
     this.forgiving = opts.forgiving ?? false;
     this.startSpeed = opts.startSpeed ?? START_SPEED;
