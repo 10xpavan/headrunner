@@ -13,6 +13,7 @@ Agreed order (white-hat only: no loot boxes, timers, streak punishment or FOMO):
 Then: Cloudflare (the owner signs in with `! bun run cf login`, planned for 2027-01-01 / 2027-01-02), create the D1 database, put its id in wrangler.toml, `bun run deploy`, test the live leaderboard.
 All 5 done and pushed on 2026-12-31. ✅ LIVE on 2027-01-01 (now https://usehead.pages.dev; D1 database created, tables applied, leaderboard save/read/delete tested on the real server, `bun run smoke-live` passes on laptop and phone sizes).
 2027-01-01 (later): moved to https://usehead.pages.dev (old address forwards), anonymous player stats + private stats page (/stats) + "review the stats" command, and much simpler crash screen (see CLAUDE.md "Menus" and "Player stats").
+2027-01-01 (later still): a friend's phone refused the camera and saw a red error box telling them to "paste to Claude". Fixed: refusing the camera (or no/busy camera) shows a friendly line on the home screen with how to allow it, no error box; the error box wording never mentions Claude (a test checks the page). The owner chose to keep the GitHub repo public as is.
 NEXT: the owner tries the live game on a laptop and a real phone (swipe and head), signs in once to /stats on each of their devices (so their runs are left out), and reports back. Later, on request, "review the stats".
 
 ## Current state (updated 2027-01-01)
