@@ -1,28 +1,33 @@
 # Progress
 
-## NEXT UP (owner's plan, agreed 2026-12-31). When the owner says "start the work", continue from here.
+## NEXT UP (updated 2027-01-01 evening). When the owner says "start the work", continue from here.
 
-Gamification ideas from the book "Actionable Gamification" by Yu-kai Chou (Octalysis framework). The owner's private
-reference copy is kept outside version control (see Claude's private notes); never commit it.
-Agreed order (white-hat only: no loot boxes, timers, streak punishment or FOMO):
-1. ✅ DONE (src/game/reveal.ts). Evolved UI + Beginner's Luck: first visit shows only Play; missions/hangar after run 1, daily/leaderboard/songs after run 2, with a NEW! tag; an easy first mission.
-2. ✅ DONE (src/game/rank.ts). Pilot rank (Milestone Unlock): rank XP every run, each rank unlocks something (gems, trails, ships, boosters at rank 4); progress bar with the next unlock on menus; RANK UP popup.
-3. ✅ DONE (World drone + golden gates). Treasure drone (Easter Egg + Evanescent Opportunity): a rare golden drone flies ahead a few seconds, catch it for gems or it escapes; rare golden walls count double for the combo.
-4. ✅ DONE (src/game/ghost.ts; courses now depend only on the seed). Ghost race: the "beat my score" link carries the course seed + a compact path; the friend races a see-through ghost. Daily challenge: race your own best daily ghost.
-5. ✅ DONE (src/game/boosters.ts; not used in the daily). Pre-run booster pick (Meaningful Choice + Boosters): head start / opening shield / strong magnet; one free a day, others cost gems; unlocked at rank 4.
-Then: Cloudflare (the owner signs in with `! bun run cf login`, planned for 2027-01-01 / 2027-01-02), create the D1 database, put its id in wrangler.toml, `bun run deploy`, test the live leaderboard.
-All 5 done and pushed on 2026-12-31. ✅ LIVE on 2027-01-01 (now https://usehead.pages.dev; D1 database created, tables applied, leaderboard save/read/delete tested on the real server, `bun run smoke-live` passes on laptop and phone sizes).
-2027-01-01 (later): moved to https://usehead.pages.dev (old address forwards), anonymous player stats + private stats page (/stats) + "review the stats" command, and much simpler crash screen (see CLAUDE.md "Menus" and "Player stats").
-2027-01-01 (later still): a friend's phone refused the camera and saw a red error box telling them to "paste to Claude". Fixed: refusing the camera (or no/busy camera) shows a friendly line on the home screen with how to allow it, no error box; the error box wording never mentions Claude (a test checks the page). The owner chose to keep the GitHub repo public as is.
-Then: head controls start faster (camera asked first, tracker prefetched and cached), ⚙ Settings, switch head/keys any time (crash screen, home, settings), gold drone hint.
-Then (phones + tutorial): stats showed phone runs avg 11 s vs 81 s on laptops (16 runs). Head tilt now fits each player's natural tilt in the setup practice, phones start more sensitive; new tutorial with a coach card that waits for each move; setup guide restyled.
-Then: tutorial teaches head moves when head is on (it showed arrows before); dim light: steadier tilt, brightened picture for the tracker, smoothing.
-Then: stats record head-tracking quality (tracker speed, light, face lost, graphics level; stats page "Head tracking" charts); phones start on medium graphics (no glow).
-NEXT: the owner tries the live game on a laptop and a real phone (swipe and head), signs in once to /stats on each of their devices (so their runs are left out), and reports back. Later, on request, "review the stats".
+Agreed with the owner for 2027-01-02 ("the rest"):
+1. Check sharing in WhatsApp and Instagram: the link preview picture (public/og.png) and the "beat my score" link look right when sent in those apps. Note Instagram opens links in its own browser (head controls can't work there; the game already says so).
+2. Small stats fix: switching to another app mid-run and coming back is counted as "left mid-run" (src/game3d/stats.ts `leave()` on visibilitychange). Send the mid-run record only on pagehide, or mark it when the player comes back.
+Waiting on the owner (ask, don't assume):
+- They will try on their phone: redo the head setup (⚙ → "Head not responding? Set it up again") so it learns their tilt, and play in dim light. Ask how tilting feels.
+- They should sign in once to https://usehead.pages.dev/stats on each of their devices (so their runs are left out). The password was given in chat (Cloudflare secret; never commit it).
+- Unanswered: keep the optional leaderboard nickname? (left as is).
+- Lane switching with the head (their "later" item from 2026-12-31): the personal tilt tuning may have helped; ask after their phone test.
+- After a few days of players: "review the stats" (bun run stats-review) now includes head-tracking numbers (tracker speed, light, face lost, graphics level) to tell dark rooms, slow phones and tilt problems apart. Possible bigger fix if phones' trackers are slow: run the face tracker in a Web Worker so it can't slow the game.
+
+Done on 2027-01-01 (all live at https://usehead.pages.dev, tests passing):
+- Cloudflare: live site + leaderboard; renamed to usehead.pages.dev (old nod-runner address forwards).
+- Anonymous player stats + private /stats page + "review the stats"; privacy page; stats now also record head-tracking quality.
+- Simpler crash screen (score, Play again, Use head / Use keys, Menu, Share); ⚙ Settings; switch controls any time.
+- Camera refused: friendly message, no error box; players never see "Claude".
+- Head controls start faster (camera asked first, tracker prefetched, cached a week); app-browser message.
+- Head tilt fitted to each player in the setup practice; phones start more sensitive and without the glow effect.
+- New tutorial: big coach card, walls wait for each move, head moves taught when head is on; setup guide restyled.
+- Dim light: steadier tilt (eye centres), brightened picture for the tracker, smoothing.
+- Gold drone explains itself with a live hint.
+
+Earlier (2026-12-31): gamification 1-5 from "Actionable Gamification" (the owner's private copy stays out of git): evolved UI, pilot rank, treasure drone + golden walls, ghost race, boosters. All done.
 
 ## Current state (updated 2027-01-01)
 
-**Stage 6 is LIVE (2027-01-01): https://usehead.pages.dev** (renamed from nod-runner the same day; the old address forwards). Player stats page: https://usehead.pages.dev/stats (password given to the owner in chat; a Cloudflare secret, never committed). Cloudflare signed in (wrangler login on this machine). Pages project `usehead`, D1 `nod-runner-scores` (id in wrangler.toml). Redeploy any time with `bun run deploy`; check the live site with `bun run smoke-live` (it blocks score sending, so the board stays clean). The public board started empty (a test score was deleted). Waiting for the owner to try it on a laptop and a real phone.
+**Stage 6 is LIVE (2027-01-01): https://usehead.pages.dev** (renamed from nod-runner the same day; the old address forwards). Player stats page: https://usehead.pages.dev/stats (password given to the owner in chat; a Cloudflare secret, never committed). Cloudflare signed in (wrangler login on this machine). Pages project `usehead`, D1 `nod-runner-scores` (id in wrangler.toml). Redeploy any time with `bun run deploy`; check the live site with `bun run smoke-live` (it blocks score sending, so the board stays clean). The public board started empty (a test score was deleted). 
 
 ## Earlier state (2026-12-31, after the complete brief)
 
