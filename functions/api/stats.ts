@@ -66,8 +66,11 @@ export async function onRequestPost({ request, env }: Ctx): Promise<Response> {
     ).bind(day).first<{ n: number }>();
     if ((c?.n ?? 0) > MAX_STATS_PER_DAY) return empty(429);
 
-    await env.DB.prepare("INSERT INTO stats (day, cam, cal, ctl, dev, fps, secs, score, fend, again, tut) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(day, r.cam, r.cal, r.ctl, r.dev, r.fps, r.secs, r.score, r.end, r.again ? 1 : 0, r.tut ? 1 : 0)
+    await env.DB.prepare(
+      "INSERT INTO stats (day, cam, cal, ctl, dev, fps, secs, score, fend, again, tut, gq, lost, tfps, tms, light) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+      .bind(day, r.cam, r.cal, r.ctl, r.dev, r.fps, r.secs, r.score, r.end, r.again ? 1 : 0, r.tut ? 1 : 0,
+        r.gq ?? null, r.lost ?? -1, r.tfps ?? -1, r.tms ?? -1, r.light ?? -1)
       .run();
     // Now and then, tidy away old rows.
     if (Math.random() < 0.01) {

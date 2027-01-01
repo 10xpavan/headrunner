@@ -3,7 +3,7 @@
 // Never sent from test copies, automated browsers, or the owner's devices (the stats page marks them).
 // Any failure is ignored: the game carries on normally.
 
-import { deviceType, validateStat, type Calibration, type Camera, type Controls, type End, type RunStat } from "../game/stats";
+import { deviceType, validateStat, type Calibration, type Camera, type Controls, type End, type Quality, type RunStat } from "../game/stats";
 
 export const STORE_NO_STATS = "nodrunner.nostats";
 /** Only the real public site sends stats (not preview copies, local tests or friends' local network copies). */
@@ -22,7 +22,7 @@ export class StatsReporter {
   /** Filled in by the game as things happen. */
   cam: Camera = "unused";
   cal: Calibration = "none";
-  private current: (RunStat & { frames: number; fpsSum: number }) | null = null;
+  private current: Current | null = null;
   private pending: RunStat | null = null;
   private anyRun = false;
   private visitSent = false;
@@ -48,7 +48,7 @@ export class StatsReporter {
       this.pending = null;
     }
     this.anyRun = true;
-    this.current = { cam: this.cam, cal: this.calNow, ctl, dev: device(), fps: 0, secs: 0, score: 0, end: "quit", again: false, tut: tutorial, frames: 0, fpsSum: 0 };
+    this.current = { cam: this.cam, cal: this.calNow, ctl, dev: device(), fps: 0, secs: 0, score: 0, end: "quit", again: false, tut: tutorial, frames: 0, fpsSum: 0, h: { n: 0, tfps: 0, tms: 0, light: 0, lost: 0 } };
   }
 
   /** Called every frame while playing. */
@@ -57,6 +57,24 @@ export class StatsReporter {
     this.current.frames++;
     this.current.fpsSum += fps;
   }
+
+  /** Once a second while head controls are on: how the face tracker is doing. */
+  headSample(checksPerSec: number, msPerCheck: number, brightness: number): void {
+    const h = this.current?.h;
+    if (!h || !(checksPerSec > 0)) return;
+    h.n++;
+    h.tfps += checksPerSec;
+    h.tms += msPerCheck;
+    h.light += Math.max(0, brightness);
+  }
+
+  /** The face went out of view during the run. */
+  faceLost(): void {
+    if (this.current) this.current.h.lost++;
+  }
+
+  /** The graphics level in use (the last one reported during the run is sent). */
+  quality: Quality = "high";
 
   /** The run ended: by hitting a wall (lane / jump / slide). */
   runEnded(end: End, secs: number, score: number, ctl: Controls): void {
@@ -91,13 +109,21 @@ export class StatsReporter {
     }
   }
 
-  private finish(c: RunStat & { frames: number; fpsSum: number }, end: End, secs: number, score: number, ctl: Controls): RunStat {
-    return {
+  private finish(c: Current, end: End, secs: number, score: number, ctl: Controls): RunStat {
+    const r: RunStat = {
       cam: c.cam, cal: c.cal, ctl: ctl === "head" && c.cam !== "allowed" ? c.ctl : ctl, dev: c.dev, tut: c.tut, again: false, end,
       fps: c.frames ? Math.min(240, Math.round(c.fpsSum / c.frames)) : 0,
       secs: Math.min(3600, Math.round(secs)),
       score: Math.max(0, Math.floor(score)),
+      gq: this.quality,
     };
+    if (r.ctl === "head" && c.h.n) {
+      r.tfps = Math.min(120, Math.round(c.h.tfps / c.h.n));
+      r.tms = Math.min(1000, Math.round(c.h.tms / c.h.n));
+      r.light = Math.min(255, Math.round(c.h.light / c.h.n));
+      r.lost = Math.min(999, c.h.lost);
+    }
+    return r;
   }
 
   private flush(r: RunStat): void {
@@ -112,6 +138,8 @@ export class StatsReporter {
     }
   }
 }
+
+type Current = RunStat & { frames: number; fpsSum: number; h: { n: number; tfps: number; tms: number; light: number; lost: number } };
 
 function device() {
   return deviceType(matchMedia("(pointer: coarse)").matches, Math.min(screen.width, screen.height));

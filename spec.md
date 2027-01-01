@@ -105,6 +105,7 @@ A free browser game you play with your head, built as an experiment and to reach
 - Automatic, anonymous stats to see where people struggle. No feedback button.
 - One small request per run (also sent if the player leaves early, and once for a visit that never starts a run): camera allowed or denied, head setup finished or abandoned, head or keyboard/touch, device type and average frame rate, run length and score, the wall type that ended the run, and whether they pressed play again.
 - No names, IDs, IP addresses or video. Explained on the privacy page (linked from the home screen).
+- Head runs also record how well tracking worked: tracker speed, picture brightness (one number), how often the face was lost; plus the graphics level. So "review the stats" can tell dark rooms, slow phones and tilt problems apart.
 - Checked and rate-limited on the server, capped per day to stay within Cloudflare's free limits. If saving fails, the game carries on normally.
 - A private, password-protected stats page (https://usehead.pages.dev/stats) with simple charts and plain-English explanations. The owner's own devices and test copies are left out.
 - "Review the stats": on request, Claude reports the three biggest problems, how confident it is given the number of runs, and what it would change, then waits for approval.

@@ -192,6 +192,44 @@ function render(s: Summary, pw: string): void {
         s.runs,
       ),
     );
+    if (s.tracked) {
+      const dark = pct(s.light[0]!.n, s.tracked);
+      const slow = pct(s.tracker[0]!.n, s.tracked);
+      parts.push(
+        chart(
+          "Head tracking: light",
+          `How bright the camera picture was during head runs. ${dark}% were in the dark${dark > 25 ? ": many players play in poor light, so tracking in the dark matters" : ""}.`,
+          bars(s.light),
+          s.tracked,
+          "head runs",
+        ),
+        chart(
+          "Head tracking: speed",
+          `How many times a second the face tracker checked the face (more is quicker to react). Average ${s.trackerFps} a second, ${s.trackerMs} ms per check. ${slow}% of head runs were slow${slow > 20 ? ": those devices may need a lighter tracker" : ""}.`,
+          bars(s.tracker),
+          s.tracked,
+          "head runs",
+        ),
+        chart(
+          "Head tracking: by device",
+          `The face went out of view ${s.lostPerMin} times a minute on average (each time the game pauses). High numbers mean the camera angle or light is a problem on that device.`,
+          `<table><tr><th>Device</th><th>Head runs</th><th>Checks a second</th><th>ms per check</th><th>Face lost a minute</th></tr>${s.headByDevice
+            .map((d) => `<tr><td>${d.dev === "desktop" ? "Laptop / desktop" : d.dev === "phone" ? "Phone" : "Tablet"}</td><td>${d.runs}</td><td>${d.tfps}</td><td>${d.tms}</td><td>${d.lostPerMin}</td></tr>`)
+            .join("")}</table>`,
+          s.tracked,
+          "head runs",
+        ),
+      );
+    }
+    if (s.quality.length)
+      parts.push(
+        chart(
+          "Graphics level",
+          "The game lowers its graphics by itself when a device is slow (phones start at medium). Lots of low means many devices struggle.",
+          bars(s.quality),
+          sum(s.quality),
+        ),
+      );
     if (s.tutorialN)
       parts.push(
         chart(

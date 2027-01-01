@@ -169,7 +169,11 @@ export class Game {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.85, 0.55, 0.82);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
-    if (this.params.get("quality") === "low") this.setQuality("low");
+    // Phones start without the glow: it's the most costly effect, and the face tracker needs the power too.
+    // It still steps down further by itself if the frame rate is low. ?quality=high|medium|low forces a level.
+    const q = this.params.get("quality");
+    if (q === "low" || q === "medium" || q === "high") this.setQuality(q);
+    else if (matchMedia("(pointer: coarse)").matches) this.setQuality("medium");
 
     this.track = makeTrack(TRACK_LEN);
     this.scene.add(this.track.group);
@@ -225,6 +229,7 @@ export class Game {
       if (this.state === "playing" && !this.head.wizard.open) this.world.setLane(lane);
     };
     this.head.onFaceLost = () => {
+      if (this.state === "playing") this.stats.faceLost();
       if (this.state === "playing" || this.state === "countdown") this.pause("face");
     };
     this.head.onFaceBack = () => this.maybeAutoResume();
@@ -780,6 +785,7 @@ export class Game {
 
   private setQuality(q: "high" | "medium" | "low"): void {
     this.quality = q;
+    if (this.stats) this.stats.quality = q;
     this.bloom.enabled = q === "high";
     this.renderer.setPixelRatio(q === "low" ? Math.min(devicePixelRatio, 0.75) : Math.min(devicePixelRatio, q === "high" ? 1.5 : 1));
     if (this.layout) this.resize();
@@ -1320,6 +1326,7 @@ export class Game {
       this.fps = (this.frames * 1000) / (now - this.fpsStart);
       if (this.state === "playing") {
         this.stats.frame(this.fps);
+        if (this.head.status === "ready") this.stats.headSample(this.head.tracker.checksPerSec, this.head.tracker.msPerCheck, this.head.tracker.brightness);
         this.stats.progress(this.world.time, this.world.score, this.controlsNow());
       }
       this.frames = 0;

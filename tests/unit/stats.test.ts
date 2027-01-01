@@ -40,6 +40,7 @@ test("confidence grows with the number of runs", () => {
 function fakeD1() {
   const db = new Database(":memory:");
   db.exec(readFileSync("migrations/0002_stats.sql", "utf8"));
+  db.exec(readFileSync("migrations/0003_stats_tracking.sql", "utf8"));
   return {
     db,
     prepare(sql: string) {
@@ -84,7 +85,7 @@ test("records are saved with no personal data, and summarised only with the pass
   expect(await post(good({ ctl: "keys", cam: "unused", cal: "none", end: "lane", again: false }))).toBe(204);
   expect(await post(good({ ctl: "keys", cam: "denied", cal: "none", end: "norun", secs: 0, score: 0, again: false }))).toBe(204);
   const cols = env.DB.db.query("PRAGMA table_info(stats)").all().map((c: any) => c.name);
-  expect(cols).toEqual(["id", "day", "cam", "cal", "ctl", "dev", "fps", "secs", "score", "fend", "again", "tut"]);
+  expect(cols).toEqual(["id", "day", "cam", "cal", "ctl", "dev", "fps", "secs", "score", "fend", "again", "tut", "gq", "lost", "tfps", "tms", "light"]);
 
   expect((await get(null)).status).toBe(401);
   expect((await get("wrong")).status).toBe(401);
@@ -160,7 +161,7 @@ test("the reporter sends one record per run, marks play again, and covers leavin
   r.runEnded("slide", 12.4, 300, "head");
   expect(sent.length).toBe(0); // waits to learn whether they play again
   r.runStarted("head", false);
-  expect(JSON.parse(sent[0]!)).toEqual({ cam: "allowed", cal: "done", ctl: "head", dev: "desktop", fps: 50, secs: 12, score: 300, end: "slide", again: true, tut: true });
+  expect(JSON.parse(sent[0]!)).toEqual({ cam: "allowed", cal: "done", ctl: "head", dev: "desktop", fps: 50, secs: 12, score: 300, end: "slide", again: true, tut: true, gq: "high" });
   r.progress(5, 80, "keys");
   r.leave(); // closed the tab mid-run
   expect(JSON.parse(sent[1]!)).toMatchObject({ end: "quit", secs: 5, score: 80, ctl: "keys", again: false });
@@ -184,4 +185,44 @@ test("the reporter sends one record per run, marks play again, and covers leavin
   const broken = new StatsReporter(() => { throw new Error("offline"); }, true);
   broken.runStarted("keys", false);
   expect(() => broken.leave()).not.toThrow();
+});
+
+test("head runs carry tracking numbers (speed, light, face lost); keys runs can't", async () => {
+  expect(validateStat(good({ gq: "medium", lost: 2, tfps: 24, tms: 18, light: 40 }))).toMatchObject({ lost: 2, tfps: 24, light: 40 });
+  expect(validateStat(good({ ctl: "keys", cam: "unused", light: 40 }))).toBeNull();
+  expect(validateStat(good({ light: 300 }))).toBeNull();
+  expect(validateStat({ ...good(), gq: "ultra" })).toBeNull();
+  expect(validateStat(good())).not.toBeNull(); // older copies of the game (without the new numbers) still work
+
+  expect(await post(good({ dev: "phone", gq: "medium", lost: 3, tfps: 8, tms: 60, light: 30, secs: 60 }))).toBe(204);
+  expect(await post(good({ dev: "desktop", gq: "high", lost: 0, tfps: 28, tms: 15, light: 140, secs: 60 }))).toBe(204);
+  expect(await post(good({ ctl: "keys", cam: "unused", cal: "none", gq: "high" }))).toBe(204);
+  expect(await post(good())).toBe(204); // an old-style head record: tracking unknown
+  const s = (await get("test-secret")).body.summary;
+  expect(s.tracked).toBe(2);
+  expect(s.light).toEqual([{ label: "Dark (hard to track)", n: 1 }, { label: "Dim", n: 0 }, { label: "Well lit", n: 1 }]);
+  expect(s.tracker[0].n).toBe(1); // the phone's slow tracker
+  expect(s.lostPerMin).toBe(1.5); // 3 losses in 2 minutes of tracked head play
+  expect(s.headByDevice.find((d: any) => d.dev === "phone")).toMatchObject({ tfps: 8, tms: 60, lostPerMin: 3 });
+  expect(s.quality.map((q: any) => q.n)).toEqual([2, 1]);
+});
+
+test("the reporter adds tracking numbers to head runs only", async () => {
+  const { StatsReporter } = await import("../../src/game3d/stats");
+  const sent: string[] = [];
+  const r = new StatsReporter((b) => sent.push(b), true);
+  r.cam = "allowed";
+  r.quality = "medium";
+  r.runStarted("head", false);
+  r.headSample(20, 30, 40);
+  r.headSample(10, 50, 60);
+  r.faceLost();
+  r.runEnded("lane", 20, 100, "head");
+  r.runStarted("keys", false);
+  r.runEnded("jump", 20, 100, "keys");
+  r.leave();
+  const [a, b] = sent.map((x) => JSON.parse(x));
+  expect(a).toMatchObject({ ctl: "head", gq: "medium", tfps: 15, tms: 40, light: 50, lost: 1 });
+  expect(b.tfps).toBeUndefined();
+  expect(b.ctl).toBe("keys");
 });

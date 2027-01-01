@@ -205,6 +205,10 @@ export class HeadTracker {
   private lumaCanvas: HTMLCanvasElement | null = null;
   private boostCanvas: HTMLCanvasElement | null = null;
   private frameN = 0;
+  /** Face-tracker checks per second and milliseconds per check, over the last second (for the stats). */
+  checksPerSec = 0;
+  msPerCheck = 0;
+  private win = { t: 0, n: 0, ms: 0 };
 
   /** The picture the face tracker sees: the video, or a brightened copy when it's dark (the preview is untouched). */
   private input(v: HTMLVideoElement): HTMLVideoElement | HTMLCanvasElement {
@@ -247,6 +251,15 @@ export class HeadTracker {
         const res = this.landmarker.detectForVideo(this.input(v), now);
         const inferenceMs = performance.now() - now;
         this.checkSpeed(inferenceMs);
+        const w = this.win;
+        if (!w.t) w.t = now;
+        w.n++;
+        w.ms += inferenceMs;
+        if (now - w.t >= 1000) {
+          this.checksPerSec = (w.n * 1000) / (now - w.t);
+          this.msPerCheck = w.ms / w.n;
+          Object.assign(w, { t: now, n: 0, ms: 0 });
+        }
         const lm = res.faceLandmarks[0] ?? null;
         let sample: FaceSample | null = null;
         if (lm) {

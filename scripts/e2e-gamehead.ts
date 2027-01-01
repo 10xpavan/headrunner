@@ -116,6 +116,9 @@ await page.waitForFunction(() => (window as any).__game.scene().state === "playi
 await page.evaluate(() => ((window as any).__game.scene().world.alive = false));
 await page.waitForFunction(() => (window as any).__game.scene().state === "dead", null, { timeout: 5000 });
 await page.waitForTimeout(300);
+const rec = await page.evaluate(() => { const st = (window as any).__game.scene().stats; st.leave(); return st.log.at(-1); });
+check(rec?.ctl === "head" && rec.tfps > 0 && rec.tms > 0 && rec.light >= 0 && rec.lost >= 1 && !!rec.gq,
+  "stats: a head run records tracker speed, light and face-lost count", JSON.stringify(rec));
 const sw = page.locator('[data-act="switch"]');
 check((await sw.isVisible()) && /Use keys/.test((await sw.textContent()) ?? ""), "crash screen: with head on, a button to switch to keys");
 await sw.click();
