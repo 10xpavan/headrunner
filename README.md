@@ -4,7 +4,9 @@ A free browser game you play **with your head**. Tilt your head to switch lanes,
 
 No install, no sign-up, no controller: open a link, allow the camera, and play. Keyboard and touch swipes always work too.
 
-> **Status:** early development. The game is playable with your head, keyboard or touch. See [Roadmap](#roadmap).
+**▶ Play it now: https://nod-runner.pages.dev** (free, works on laptops and phones)
+
+> **Status:** version 1 is live. The game is playable with your head, keyboard or touch. See [Roadmap](#roadmap).
 
 ## How it works
 
@@ -19,7 +21,7 @@ No install, no sign-up, no controller: open a link, allow the camera, and play. 
 3. ✅ Head controls in the game, hands-free start, auto-pause when your face is lost.
 4. ✅ Art, sound and effects. 18 upbeat tracks by Kevin MacLeod (CC BY 4.0), every clean pass plays a hit on the beat, optional **Mashup** that blends into a new track every 8 clean passes, and **MY SONGS** to play your own music (saved on your device, never uploaded).
 5. ✅ Missions, a hangar of unlockable ships and trails, near-miss combos, a "your best" flag and a daily gem bonus. Plus: pilot ranks that unlock rewards, a rare treasure drone to catch, golden walls, ghost races against a friend's run (or your best daily run), and pre-run boosters. The menu starts simple and opens up as you play.
-6. 🛠 Online: weekly and all-time leaderboard, daily challenge (same course for everyone), shareable score cards and "beat my score" links. Built; going live on Cloudflare's free plan.
+6. ✅ Online at https://nod-runner.pages.dev (Cloudflare's free plan): weekly and all-time leaderboard, daily challenge (same course for everyone), shareable score cards and "beat my score" links.
 
 The full plan is in [spec.md](spec.md).
 
@@ -44,6 +46,7 @@ To let friends on the same Wi-Fi play (webcam included), run `bun run share` and
 bun run test       # game rules, gestures, tutorial, layout
 bun run typecheck
 bun run e2e        # headless browser play-throughs (needs `bun run dev` running)
+bun run smoke-live # quick browser check of the live site (sends no scores)
 ```
 
 The browser tests use a fake webcam video of a face that tilts, leans, jumps and slides, so head controls are checked automatically.

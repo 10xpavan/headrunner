@@ -106,7 +106,7 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 
 - Hosting: Cloudflare Pages project `nod-runner` (https://nod-runner.pages.dev), static `dist/` + Pages Functions in `functions/` + a D1 database `nod-runner-scores` (binding `DB`, schema in `migrations/`). Settings in `wrangler.toml`.
 - Wrangler is a dev dependency and needs Node, which this machine lacks: run it through Bun with `bun run cf <command>` (works for login, d1 and deploy). `wrangler pages dev` does NOT work under Bun, so the server is unit-tested with Bun's SQLite as a stand-in (`tests/unit/scores-api.test.ts`) and the game UI is browser-tested with a simulated server (scripts/e2e-game.ts section 3d).
-- Deploy: `bun run deploy` (builds, applies migrations to the real database, uploads).
+- Deploy: `bun run deploy` (builds, applies migrations to the real database, uploads). Live since 2027-01-01. After a deploy, run `bun run smoke-live` (browser check of the live site; blocks score sending). Never leave test scores on the real board: delete them with `bun run cf d1 execute nod-runner-scores --remote --command "DELETE ..."`.
 - Shared rules in `src/game/online.ts`: impossible-score check, nickname check (2-16 chars, rude-word filter incl. Hindi), UTC day/week keys, daily seed. The server stores only nickname, score, distance, week, day and time; the flood limit is in memory only (no IP addresses stored).
 - Game side in `src/game3d/online.ts`: leaderboard screen (this week / all time / today's challenge), nickname, auto-submit after each run (50+ points, not the tutorial), score card picture + "beat my score" link (`?beat=&by=&daily=`). Link preview picture `public/og.png` made by `scripts/make-og.ts`.
 

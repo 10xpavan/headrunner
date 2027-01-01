@@ -10,6 +10,7 @@
     "typecheck": "bunx --bun tsc --noEmit -p .",
     "test": "bun test tests/unit",
     "e2e": "bun scripts/e2e-all.ts",
+    "smoke-live": "bun scripts/smoke-live.ts",
     "cf": "bun --bun wrangler",
     "cf:local": "bun run build && bun --bun wrangler d1 migrations apply nod-runner-scores --local && bun --bun wrangler pages dev dist --port 8788",
     "deploy": "bun run build && bun --bun wrangler d1 migrations apply nod-runner-scores --remote && bun --bun wrangler pages deploy dist --project-name nod-runner --branch main",
