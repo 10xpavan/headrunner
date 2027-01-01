@@ -1,18 +1,19 @@
 // Guided calibration: find the face, sit still to set the resting position, then practise each move once.
 // Shown before the first run, and any time from "Redo practice". It draws its own panel.
 
-import type { Gesture, GestureDetector } from "./gestures";
+import { MIN_TILT_DEG, tunedSensitivity, type Gesture, type GestureDetector } from "./gestures";
 
 type StepId = "face" | "still" | Gesture | "done";
 
 const MOVES: Gesture[] = ["left", "right", "jump", "slide"];
 
 const MOVE_TEXT: Record<Gesture, { title: string; how: string; icon: string }> = {
-  left: { title: "Tilt your head LEFT", how: "Lean your left ear towards your left shoulder, then come back.", icon: "↶" },
-  right: { title: "Tilt your head RIGHT", how: "Lean your right ear towards your right shoulder, then come back.", icon: "↷" },
-  jump: { title: "Move your head UP quickly", how: "A small, quick lift of your head (like a nod upwards), then come back.", icon: "⤒" },
-  slide: { title: "Move your head DOWN quickly", how: "A small, quick dip of your head, then come back.", icon: "⤓" },
+  left: { title: "Tilt LEFT", how: "Tip your left ear towards your shoulder, then back.", icon: "🙂" },
+  right: { title: "Tilt RIGHT", how: "Tip your right ear towards your shoulder, then back.", icon: "🙂" },
+  jump: { title: "Nod UP", how: "Tip your chin up quickly, then back.", icon: "🙂" },
+  slide: { title: "Nod DOWN", how: "Tip your chin down quickly, then back.", icon: "🙂" },
 };
+const PHONE = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
 const NAME: Record<Gesture, string> = { left: "LEFT", right: "RIGHT", jump: "UP", slide: "DOWN" };
 export const STORE_CALIBRATED = "nodrunner.calibrated";
@@ -26,6 +27,8 @@ export class CalibrationWizard {
   private done = new Set<Gesture>();
   private feedbackUntil = 0;
   private easierOffered = false;
+  /** Biggest tilt seen in each practice step (degrees), to fit the trigger to this player. */
+  private peak = { left: 0, right: 0 };
   onFinish: () => void = () => {};
   onSkip: () => void = () => {};
   /** Called when "Make it easier" is pressed, so settings get saved. */
@@ -45,7 +48,7 @@ export class CalibrationWizard {
         <p class="cb-feedback"></p>
         <div class="cb-buttons">
           <button type="button" class="cb-easier" hidden>Make it easier</button>
-          <button type="button" class="cb-skip">Skip (use keys instead)</button>
+          <button type="button" class="cb-skip">Skip</button>
         </div>
       </div>`;
     parent.appendChild(this.el);
@@ -63,6 +66,7 @@ export class CalibrationWizard {
 
   start(): void {
     this.done.clear();
+    this.peak = { left: 0, right: 0 };
     this.el.style.display = "flex";
     this.go("face");
   }
@@ -110,16 +114,16 @@ export class CalibrationWizard {
     let how = "";
     if (s === "face") {
       icon = "🙂";
-      title = "Let's find your face";
-      how = "Sit about an arm's length from the screen and look at it. Glasses are fine.";
+      title = "Find your face";
+      how = PHONE ? "Hold the phone in front of you so your whole face is in the camera box." : "Sit about an arm's length away and look at the screen. Glasses are fine.";
     } else if (s === "still") {
-      icon = "🧘";
-      title = "Sit comfortably and hold still";
-      how = "This sets your resting position.";
+      icon = "✋";
+      title = "Hold still";
+      how = PHONE ? "Keep your head and the phone still for a second." : "Keep your head still for a second.";
     } else if (s === "done") {
       icon = "✅";
       title = "All set!";
-      how = "Every move worked. You can redo this any time.";
+      how = "Your head controls are ready.";
     } else {
       const m = MOVE_TEXT[s];
       icon = m.icon;
@@ -130,7 +134,7 @@ export class CalibrationWizard {
     this.q(".cb-icon").className = `cb-icon ${MOVES.includes(s as Gesture) ? "anim-" + s : ""}`;
     this.q(".cb-title").textContent = title;
     this.q(".cb-how").textContent = how;
-    this.q(".cb-skip").textContent = s === "done" ? "Close" : "Skip (use keys instead)";
+    this.q(".cb-skip").textContent = s === "done" ? "Close" : PHONE ? "Skip: use swipes" : "Skip: use keys";
   }
 
   private makeEasier(): void {
@@ -187,6 +191,19 @@ export class CalibrationWizard {
 
       default: {
         const want = this.step;
+        const d = this.detector.debug;
+        if ((want === "left" || want === "right") && this.detector.settings.mode === "tilt") {
+          // Keep measuring the natural tilt, also just after it counted (the full move goes further).
+          const amount = want === "left" ? -d.tilt : d.tilt;
+          if (amount > this.peak[want]) this.peak[want] = amount;
+          // A clear tilt the right way that just doesn't reach the trigger: fit the trigger to this player.
+          if (!this.done.has(want) && elapsed > 2500 && this.peak[want] >= MIN_TILT_DEG / 0.8 && amount < this.peak[want] * 0.6) {
+            const st = this.detector.settings;
+            st.sensitivity = tunedSensitivity(this.peak[want], this.peak[want], st.sensitivity);
+            this.onSettingsChange();
+            gestures = [want];
+          }
+        }
         if (this.done.has(want)) return; // passed, waiting a moment before the next move
         for (const g of gestures) {
           if (g === want) {
@@ -209,6 +226,15 @@ export class CalibrationWizard {
   }
 
   private finish(): void {
+    // Fit left/right to how far this player naturally tilts (only ever easier, never below 7°).
+    if (this.detector.settings.mode === "tilt" && this.peak.left > 0 && this.peak.right > 0) {
+      const st = this.detector.settings;
+      const k = tunedSensitivity(this.peak.left, this.peak.right, st.sensitivity);
+      if (k !== st.sensitivity) {
+        st.sensitivity = k;
+        this.onSettingsChange();
+      }
+    }
     localStorage.setItem(STORE_CALIBRATED, "1");
     this.close();
     this.onFinish();
@@ -221,21 +247,23 @@ function injectStyle(): void {
   styled = true;
   const s = document.createElement("style");
   s.textContent = `
-  .calib{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:#0b0d1fcc;padding:16px}
-  .calib .cb-card{width:min(460px,100%);background:#151935;border:2px solid #2a3066;border-radius:16px;padding:22px 20px;text-align:center;color:#eef0ff;font:16px/1.45 system-ui,sans-serif;box-shadow:0 10px 40px #000a}
-  .calib .cb-progress{display:flex;gap:6px;justify-content:center;margin-bottom:10px}
-  .calib .cb-progress span{width:10px;height:10px;border-radius:50%;background:#2a3066}
-  .calib .cb-progress span.on{background:#3ee08f}.calib .cb-progress span.cur{background:#ffd23f}
-  .calib .cb-icon{font-size:56px;line-height:1.1;height:66px}
-  .calib .cb-title{margin:6px 0 4px;font-size:22px}
-  .calib .cb-how{margin:0 0 12px;color:#b6bbe6}
-  .calib .cb-bar{height:10px;background:#0f1230;border-radius:5px;overflow:hidden;margin:0 30px 10px}
-  .calib .cb-bar i{display:block;height:100%;width:0;background:#3ee08f;transition:width .1s}
+  .calib{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:#05031099;padding:16px}
+  .calib .cb-card{width:min(420px,100%);background:linear-gradient(160deg,#1a0c40f2,#0a0620f2);border:2px solid #6ff7ff;border-radius:22px;padding:20px 20px 18px;
+    text-align:center;color:#fff;font:16px/1.45 system-ui,sans-serif;box-shadow:0 0 30px #29c8ff66}
+  .calib .cb-progress{display:flex;gap:6px;justify-content:center;margin-bottom:8px}
+  .calib .cb-progress span{width:8px;height:8px;border-radius:50%;background:#ffffff33}
+  .calib .cb-progress span.on{background:#6ff7ff;box-shadow:0 0 8px #29c8ff}.calib .cb-progress span.cur{background:#ff4fd8;box-shadow:0 0 8px #ff3fd6}
+  .calib .cb-icon{font-size:54px;line-height:1.1;height:64px}
+  .calib .cb-title{margin:6px 0 4px;font:900 clamp(20px,5vw,28px) Orbitron,system-ui,sans-serif;letter-spacing:2px;
+    background:linear-gradient(90deg,#6ff7ff,#ff4fd8);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .calib .cb-how{margin:0 0 12px;color:#e8e4ff}
+  .calib .cb-bar{height:8px;background:#ffffff1a;border-radius:4px;overflow:hidden;margin:0 30px 10px}
+  .calib .cb-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#29c8ff,#7dffb0);transition:width .1s}
   .calib .cb-feedback{min-height:1.5em;margin:4px 0 10px;font-weight:700}
-  .calib .cb-feedback.good{color:#3ee08f}.calib .cb-feedback.warn{color:#ffd23f}
+  .calib .cb-feedback.good{color:#7dffb0}.calib .cb-feedback.warn{color:#ffd23f}
   .calib .cb-buttons{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-  .calib button{font:600 15px system-ui,sans-serif;color:#eef0ff;background:#262c5c;border:1px solid #2a3066;border-radius:9px;padding:9px 14px;cursor:pointer}
-  .calib .cb-easier{background:#ffd23f;color:#1a1400;border-color:transparent}
+  .calib button{font:700 13px Orbitron,system-ui,sans-serif;color:#fff;background:#ffffff10;border:2px solid #ffffff44;border-radius:999px;padding:9px 16px;cursor:pointer}
+  .calib .cb-easier{background:linear-gradient(90deg,#ff3fa4,#a855f7);border-color:transparent}
   .calib .anim-left{animation:cbtiltL 1.6s ease-in-out infinite}.calib .anim-right{animation:cbtiltR 1.6s ease-in-out infinite}
   .calib .anim-jump{animation:cbup 1.2s ease-in-out infinite}.calib .anim-slide{animation:cbdown 1.2s ease-in-out infinite}
   @keyframes cbtiltL{0%,60%,100%{transform:rotate(0)}25%,40%{transform:rotate(-25deg)}}

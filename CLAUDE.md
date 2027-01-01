@@ -80,7 +80,8 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 - Lanes: one lane per tilt (original). Position control (head position picks the lane) exists in `src/head/gestures.ts` (`position` setting) but is OFF: the owner tried it on 2026-12-31 and said it made steering worse. The lane-switch issue is to be solved later; don't turn it back on without asking.
 - Up/down = head moving up/down plus nodding (tipping back/forward). The nod is the nose's distance below the eye line (`nod` feature, `NOD_WEIGHT` in `src/head/gestures.ts`), so it ignores sideways tilt. Added 2026-12-31 because nods were being missed.
 - One move per gesture. Keyboard and swipe always work.
-- Guided calibration before the first run, with a practice of each move, and one-tap recalibrate.
+- Guided calibration before the first run, with a practice of each move, and one-tap recalibrate. Styled like the game, short words ("Tilt LEFT", "Nod UP"). The practice measures each player's natural tilt and fits the trigger to ~2/3 of it (7° to 13°, `tunedSensitivity`); phones start at sensitivity 1.3 (~10°) because phone players tilt less (owner, 2027-01-01: tilts weren't recognised on phones).
+- Tutorial (`src/game/tutorial.ts`, owner 2027-01-01: "complex and messy"): a big coach card in the sky band (icon, "MOVE RIGHT" / "JUMP" / "SLIDE", how for the current controls, progress dots). Each wall stops just in front until the move is made (`waitZ`, once per wall). Score, gems and pop-ups are hidden during it.
 - Auto-pause if the face is lost or the tab is hidden, then 3-2-1 to resume.
 - Hands-free start and restart that can't trigger by accident.
 - Must work with glasses and in dim light; tell the owner how to test that.

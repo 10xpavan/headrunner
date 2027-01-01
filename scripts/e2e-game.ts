@@ -65,7 +65,7 @@ async function botStep(page: Page): Promise<string> {
   if (s.state !== "playing") return "";
   const g = s.gate;
   if (!g) return "";
-  const t = g.z / s.speed; // seconds until it reaches us
+  const t = s.speed > 0 ? g.z / s.speed : 0; // seconds until it reaches us (0: the tutorial's wall is waiting for the move)
   if (t > 1.0) return "";
   if (g.open !== s.lane) {
     if (s.laneX !== s.lane) return "";

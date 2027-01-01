@@ -18,7 +18,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import "@fontsource/orbitron/700.css";
 import "@fontsource/orbitron/900.css";
 import { World, Z_FAR, JUMP_HEIGHT, DRONE_TIME, type Obj, type ObjKind, type GameEvent, type Gate } from "../game/world";
-import { Tutorial, type InputSource } from "../game/tutorial";
+import { Tutorial, type Coach, type InputSource } from "../game/tutorial";
 import { Controls, type ControlEvent } from "../game/input";
 import type { Layout } from "../game/layout";
 import { fitCamera } from "./camera";
@@ -267,6 +267,25 @@ export class Game {
         border-radius:999px;font:700 12px Orbitron,system-ui,sans-serif;padding:4px 10px}
       #hud .prompt{position:absolute;transform:translate(-50%,-100%);text-align:center;font-weight:700;color:#fff;
         background:#0a0620aa;border:1px solid #ff3fd666;border-radius:999px;padding:8px 18px;max-width:90vw;box-shadow:0 0 18px #ff3fd644}
+      #hud .coach{position:absolute;transform:translateX(-50%);box-sizing:border-box;width:max-content;text-align:center;padding:10px 22px 12px;
+        background:linear-gradient(160deg,#1a0c40ee,#0a0620ee);border:2px solid #6ff7ff;border-radius:20px;box-shadow:0 0 24px #29c8ff66;text-shadow:none}
+      #hud .coach[hidden]{display:none}
+      #hud .coach .ic{font:900 clamp(30px,7vmin,54px)/1 Orbitron,system-ui,sans-serif;color:#6ff7ff;text-shadow:0 0 14px #29c8ff}
+      #hud .coach .tt{font:900 clamp(18px,4.4vmin,32px) Orbitron,system-ui,sans-serif;letter-spacing:2px;margin-top:4px;color:#fff}
+      #hud .coach .hw{font:600 clamp(14px,2.8vmin,20px) system-ui,sans-serif;color:#e8e4ff;margin-top:2px}
+      #hud .coach .hw:empty{display:none}
+      #hud .coach .dots{display:flex;gap:6px;justify-content:center;margin-top:8px}
+      #hud .coach .dots i{width:8px;height:8px;border-radius:50%;background:#ffffff33}
+      #hud .coach .dots i.on{background:#6ff7ff;box-shadow:0 0 8px #29c8ff}
+      #hud .coach.good{border-color:#7dffb0;box-shadow:0 0 24px #7dffb066}
+      #hud .coach.good .ic,#hud .coach.done .ic{color:#7dffb0;text-shadow:0 0 14px #2bff9a}
+      #hud .coach.retry{border-color:#ffd23f}
+      #hud .coach.retry .ic{color:#ffd23f;text-shadow:none}
+      #hud .coach.wait{border-color:#ff4fd8;box-shadow:0 0 30px #ff3fd688;animation:coachpulse 1.4s ease-in-out infinite}
+      #hud .coach.wait .hw{color:#fff;font-weight:800}
+      @keyframes coachpulse{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.05)}}
+      @media (prefers-reduced-motion:reduce){#hud .coach.wait{animation:none}}
+      #hud.tut .score,#hud.tut .coins,#hud.tut .combo,#hud.tut .best,#hud.tut .powers{visibility:hidden}
       #hud .panel{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);text-align:center;
         background:linear-gradient(160deg,#1a0c40e6,#0a0620e6);border:2px solid #ff3fd6;border-radius:22px;padding:22px 30px;
         width:min(620px,92vw);box-sizing:border-box;max-height:92%;overflow-y:auto;overscroll-behavior:contain;
@@ -403,6 +422,7 @@ export class Game {
         <button class="setbtn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" style="vertical-align:-3px"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
         <button class="pausebtn" title="Pause (P or Esc)" hidden>⏸</button></div>
       <div class="prompt" hidden></div><div class="count" hidden></div>
+      <div class="coach" hidden role="status" aria-live="polite"><div class="ic"></div><div class="tt"></div><div class="hw"></div><div class="dots"></div></div>
       <div class="panel" hidden><h1></h1><div class="big"></div><p></p><div class="missions"></div><div class="btns">
         <button class="primary" data-act="head">🙂 Play with your head</button>
         <button data-act="keys">⌨ Keyboard / touch</button>
@@ -414,7 +434,7 @@ export class Game {
         <input type="file" accept="audio/*" multiple hidden><small></small></div>
         <div class="fine" hidden><span>🔒 Your camera stays on your device. We count anonymous game stats (no names, no video). <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></span></div></div>`;
     document.body.appendChild(hud);
-    for (const k of ["score", "coins", "combo", "best", "powers", "prompt", "panel", "mute", "pausebtn", "count"]) this.hud[k] = hud.querySelector(`.${k}`)!;
+    for (const k of ["score", "coins", "combo", "best", "powers", "prompt", "panel", "mute", "pausebtn", "count", "coach"]) this.hud[k] = hud.querySelector(`.${k}`)!;
     this.hud.root = hud;
     this.hud.btnHead = hud.querySelector('[data-act="head"]')!;
     this.hud.btnKeys = hud.querySelector('[data-act="keys"]')!;
@@ -704,6 +724,7 @@ export class Game {
   }
 
   private popup(text: string, color: string, yFrac = 0.55): void {
+    if (this.tutorial && this.state === "playing") return; // keep the tutorial calm: only the coach card talks
     const el = document.createElement("div");
     el.className = "popup";
     el.textContent = text;
@@ -737,6 +758,9 @@ export class Game {
     put(this.hud.powers!, L.hud.x, L.hud.y + 104 * k, 12);
     Object.assign(this.hud.audiobar!.style, { left: `${L.hud.x}px`, top: `${L.hud.y + 124 * k}px` });
     put(this.hud.prompt!, L.prompt.x, L.prompt.y, 16);
+    // Coach card (tutorial): in the sky band, clear of the walls. Phones: under the top buttons; wide screens: top centre.
+    const coachTop = L.portrait ? L.hud.y + 124 * k + 38 * k : L.hud.y;
+    Object.assign(this.hud.coach!.style, { left: `${L.cx}px`, top: `${Math.round(coachTop)}px`, maxWidth: `${Math.round(L.portrait ? W * 0.92 : W * 0.46)}px` });
     this.hud.prompt!.style.maxWidth = `${L.prompt.maxW}px`;
     this.head?.setRects(L.cam, L.camSmall);
   }
@@ -1439,6 +1463,23 @@ export class Game {
   }
 
   /** Scenery behind the title: a few gates drifting past. */
+  private coachKey = "";
+
+  /** The tutorial's coach card: a big icon, what to do, how to do it with these controls, and progress dots. */
+  private renderCoach(c: Coach | null): void {
+    const el = this.hud.coach!;
+    const key = c ? JSON.stringify(c) : "";
+    if (key === this.coachKey) return;
+    this.coachKey = key;
+    el.hidden = !c;
+    if (!c) return;
+    el.className = `coach ${c.mood}${c.waiting ? " wait" : ""}`;
+    (el.querySelector(".ic") as HTMLElement).textContent = c.icon;
+    (el.querySelector(".tt") as HTMLElement).textContent = c.title;
+    (el.querySelector(".hw") as HTMLElement).textContent = c.waiting && c.how ? `${c.how} now!` : c.how;
+    (el.querySelector(".dots") as HTMLElement).innerHTML = Array.from({ length: c.total }, (_, i) => `<i class="${i < c.step ? "on" : ""}"></i>`).join("");
+  }
+
   /** While the treasure drone is on screen, say what it is and which way to go to catch it. */
   private droneHint(): string {
     const d = this.world.drone;
@@ -1705,7 +1746,10 @@ export class Game {
     if (playing && w.shield) powers.push("SHIELD");
     if (playing && w.magnetLeft > 0) powers.push(`MAGNET ${Math.ceil(w.magnetLeft)}`);
     this.hud.powers!.textContent = powers.join("  ");
-    const prompt = this.state === "playing" && this.tutorial ? this.tutorial.text(this.controls.lastSource as InputSource) : this.state === "playing" ? this.droneHint() : "";
+    const tut = this.state === "playing" && this.tutorial;
+    this.hud.root!.classList.toggle("tut", !!tut);
+    this.renderCoach(tut ? this.tutorial!.coach(this.controls.lastSource as InputSource) : null);
+    const prompt = this.state === "playing" && !this.tutorial ? this.droneHint() : "";
     this.hud.prompt!.hidden = !prompt;
     if (this.hud.prompt!.textContent !== prompt) this.hud.prompt!.textContent = prompt;
   }

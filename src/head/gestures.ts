@@ -35,7 +35,21 @@ export const POS_LEAVE = 0.35;
 const POS_CONFIRM_MS = 60; // a new lane must hold this long
 
 // Base thresholds at sensitivity 1. Distances are in "eye widths" so they work at any distance from the camera.
-const TILT_DEG = 13;
+export const TILT_DEG = 13;
+/** Personal tuning (owner, 2027-01-01: tilts weren't recognised on phones, where people tilt less). */
+export const MIN_TILT_DEG = 7; // never more sensitive than this (natural wobble stays well below)
+const TUNE_SHARE = 0.65; // trigger at about two-thirds of the player's natural tilt
+/** Phones start a bit more sensitive (about 10°): held close and low, people tilt less to keep seeing the screen. */
+export const PHONE_SENSITIVITY = 1.3;
+
+/** Sensitivity that puts the trigger at ~2/3 of the player's natural tilt (peaks in degrees, from the practice).
+ *  Only ever makes it easier than `current`, and never below MIN_TILT_DEG. */
+export function tunedSensitivity(peakLeft: number, peakRight: number, current: number): number {
+  const natural = Math.min(Math.abs(peakLeft), Math.abs(peakRight));
+  if (!(natural > 0)) return current;
+  const thr = Math.min(TILT_DEG, Math.max(MIN_TILT_DEG, natural * TUNE_SHARE));
+  return Math.max(current, +(TILT_DEG / thr).toFixed(2));
+}
 const LEAN = 0.3;
 // Up/down raised after first real-camera test (the owner: up/down too sensitive at 0.16 / 1.3; left/right perfect).
 const VERT = 0.22;

@@ -1,7 +1,7 @@
 // Head controls inside the game: camera + face tracker + gesture detector + webcam window + calibration.
 // Gestures go to the game through the same path as keys and swipes. The video never leaves the device.
 
-import { GestureDetector, type Gesture, type LateralMode } from "../head/gestures";
+import { GestureDetector, PHONE_SENSITIVITY, type Gesture, type LateralMode } from "../head/gestures";
 import { HeadTracker, explainCameraError, inAppBrowser, inAppMessage } from "../head/tracker";
 import { CamWindow, type CamRect } from "../head/camwindow";
 import { CalibrationWizard, STORE_CALIBRATED } from "../head/calibration";
@@ -58,7 +58,8 @@ export class HeadControl {
     }
     this.detector = new GestureDetector({
       mode: saved.mode ?? "tilt",
-      sensitivity: saved.sensitivity ?? 1,
+      // Phones start a little more sensitive; the setup practice then fits it to each player.
+      sensitivity: saved.sensitivity ?? (matchMedia("(pointer: coarse)").matches ? PHONE_SENSITIVITY : 1),
       vertSensitivity: saved.vertSensitivity ?? 1,
       position: false, // original: one lane per tilt (position control was tried and reverted by the owner)
     });

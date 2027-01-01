@@ -312,3 +312,17 @@ test("tilting left and right does not count as a nod", () => {
   const moves = run(d, [[500, {}], [300, { tilt: -16 }], [500, {}], [300, { tilt: 16 }], [500, {}]]).map((e) => e.g);
   expect(moves).toEqual(["left", "right"]);
 });
+
+import { tunedSensitivity, TILT_DEG, MIN_TILT_DEG } from "../../src/head/gestures";
+
+test("the tilt trigger is fitted to how far each player naturally tilts", () => {
+  // A small natural tilt (10°) puts the trigger at ~6.5°, held at the 7° floor.
+  expect(TILT_DEG / tunedSensitivity(10, 12, 1)).toBeCloseTo(MIN_TILT_DEG, 1);
+  // A medium tilt (15°): trigger near 2/3 of it, the smaller side counts.
+  expect(TILT_DEG / tunedSensitivity(15, 30, 1)).toBeCloseTo(9.75, 1);
+  // A big tilt (30°): stays at the normal 13° (never harder than the default).
+  expect(tunedSensitivity(30, 30, 1)).toBe(1);
+  // Never makes it harder than what the player already has (e.g. after "Make it easier").
+  expect(tunedSensitivity(30, 30, 1.4)).toBe(1.4);
+  expect(tunedSensitivity(0, 20, 1.2)).toBe(1.2);
+});
