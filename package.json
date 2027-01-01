@@ -11,9 +11,10 @@
     "test": "bun test tests/unit",
     "e2e": "bun scripts/e2e-all.ts",
     "smoke-live": "bun scripts/smoke-live.ts",
+    "stats-review": "bun scripts/stats-review.ts",
     "cf": "bun --bun wrangler",
     "cf:local": "bun run build && bun --bun wrangler d1 migrations apply nod-runner-scores --local && bun --bun wrangler pages dev dist --port 8788",
-    "deploy": "bun run build && bun --bun wrangler d1 migrations apply nod-runner-scores --remote && bun --bun wrangler pages deploy dist --project-name nod-runner --branch main",
+    "deploy": "bun run build && bun --bun wrangler d1 migrations apply nod-runner-scores --remote && bun --bun wrangler pages deploy dist --project-name usehead --branch main",
     "share": "bun run build && SHARE=1 vite preview"
   },
   "dependencies": {

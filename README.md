@@ -4,7 +4,7 @@ A free browser game you play **with your head**. Tilt your head to switch lanes,
 
 No install, no sign-up, no controller: open a link, allow the camera, and play. Keyboard and touch swipes always work too.
 
-**▶ Play it now: https://nod-runner.pages.dev** (free, works on laptops and phones)
+**▶ Play it now: https://usehead.pages.dev** (free, works on laptops and phones)
 
 > **Status:** version 1 is live. The game is playable with your head, keyboard or touch. See [Roadmap](#roadmap).
 
@@ -21,7 +21,7 @@ No install, no sign-up, no controller: open a link, allow the camera, and play. 
 3. ✅ Head controls in the game, hands-free start, auto-pause when your face is lost.
 4. ✅ Art, sound and effects. 18 upbeat tracks by Kevin MacLeod (CC BY 4.0), every clean pass plays a hit on the beat, optional **Mashup** that blends into a new track every 8 clean passes, and **MY SONGS** to play your own music (saved on your device, never uploaded).
 5. ✅ Missions, a hangar of unlockable ships and trails, near-miss combos, a "your best" flag and a daily gem bonus. Plus: pilot ranks that unlock rewards, a rare treasure drone to catch, golden walls, ghost races against a friend's run (or your best daily run), and pre-run boosters. The menu starts simple and opens up as you play.
-6. ✅ Online at https://nod-runner.pages.dev (Cloudflare's free plan): weekly and all-time leaderboard, daily challenge (same course for everyone), shareable score cards and "beat my score" links.
+6. ✅ Online at https://usehead.pages.dev (Cloudflare's free plan): weekly and all-time leaderboard, daily challenge (same course for everyone), shareable score cards and "beat my score" links.
 
 The full plan is in [spec.md](spec.md).
 
@@ -46,7 +46,8 @@ To let friends on the same Wi-Fi play (webcam included), run `bun run share` and
 bun run test       # game rules, gestures, tutorial, layout
 bun run typecheck
 bun run e2e        # headless browser play-throughs (needs `bun run dev` running)
-bun run smoke-live # quick browser check of the live site (sends no scores)
+bun run smoke-live # quick browser check of the live site (sends no scores or stats)
+bun run stats-review # summary of the anonymous player stats (needs Cloudflare sign-in)
 ```
 
 The browser tests use a fake webcam video of a face that tilts, leans, jumps and slides, so head controls are checked automatically.
@@ -58,4 +59,5 @@ TypeScript, Three.js, Vite, MediaPipe Tasks Vision, the Orbitron font and Bun. 3
 ## Privacy and safety
 
 - Camera video stays on your device. The only personal data ever asked for is a nickname for the leaderboard.
+- The game sends one small **anonymous** record per run (camera allowed or not, controls, device type, smoothness, run length, score, which wall ended it, whether you played again) to find where players struggle. No names, IDs, IP addresses or video. Details in [privacy.html](privacy.html).
 - Small head movements, gentle break reminders and no rapid flashing.

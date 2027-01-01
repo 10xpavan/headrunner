@@ -104,14 +104,38 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 
 ## Stage 6: online (Cloudflare free plan)
 
-- Hosting: Cloudflare Pages project `nod-runner` (https://nod-runner.pages.dev), static `dist/` + Pages Functions in `functions/` + a D1 database `nod-runner-scores` (binding `DB`, schema in `migrations/`). Settings in `wrangler.toml`.
+- Hosting: Cloudflare Pages project `usehead` (https://usehead.pages.dev, renamed from nod-runner on 2027-01-01 at the owner's request), static `dist/` + Pages Functions in `functions/` + a D1 database `nod-runner-scores` (binding `DB`, schema in `migrations/`). Settings in `wrangler.toml`.
 - Wrangler is a dev dependency and needs Node, which this machine lacks: run it through Bun with `bun run cf <command>` (works for login, d1 and deploy). `wrangler pages dev` does NOT work under Bun, so the server is unit-tested with Bun's SQLite as a stand-in (`tests/unit/scores-api.test.ts`) and the game UI is browser-tested with a simulated server (scripts/e2e-game.ts section 3d).
+- The old project `nod-runner` only forwards to usehead.pages.dev (a `_redirects` file deployed from a scratch folder, so no functions or database go with it). Keep it so shared links keep working.
 - Deploy: `bun run deploy` (builds, applies migrations to the real database, uploads). Live since 2027-01-01. After a deploy, run `bun run smoke-live` (browser check of the live site; blocks score sending). Never leave test scores on the real board: delete them with `bun run cf d1 execute nod-runner-scores --remote --command "DELETE ..."`.
 - Shared rules in `src/game/online.ts`: impossible-score check, nickname check (2-16 chars, rude-word filter incl. Hindi), UTC day/week keys, daily seed. The server stores only nickname, score, distance, week, day and time; the flood limit is in memory only (no IP addresses stored).
 - Game side in `src/game3d/online.ts`: leaderboard screen (this week / all time / today's challenge), nickname, auto-submit after each run (50+ points, not the tutorial), score card picture + "beat my score" link (`?beat=&by=&daily=`). Link preview picture `public/og.png` made by `scripts/make-og.ts`.
 
+## Menus: keep it simple (owner, 2027-01-01: "be like Elon Musk, cut and remove stuff")
+
+- Crash screen: only CRASHED / NEW BEST!, the big score, best + gems gained, finished missions (if any), Play again, Menu, and a small Share. Nothing else.
+- Home screen holds everything else: head / keyboard buttons, pilot rank, missions, boosters (rank 4+), Daily, Leaderboard, Hangar, My songs, music credit, privacy note. "Turn off head controls" is a small link there.
+- Pause: Resume, plus "Head not responding? Set it up again" when head controls are on (this replaced the unclear "Redo head setup" button).
+- Before adding anything to a screen, ask whether a new player needs it right now. If not, it goes on the home screen or nowhere.
+
+## Player stats (owner, 2027-01-01; anonymous, no feedback button)
+
+- One small record per run (or per visit that never reached a run): camera allowed/denied/failed, head setup done/abandoned/skipped, head/keys/touch, device type (from pointer + screen size only), average fps, run length, score, what ended it (lane/jump/slide wall, quit mid-run), played again, tutorial. Rules and summaries in `src/game/stats.ts`; game side `src/game3d/stats.ts` (sent with sendBeacon when the next run starts or the page is hidden/left); server `functions/api/stats.ts`; table in `migrations/0002_stats.sql` (only the UTC day, no times, no names/IDs/IPs). Rows older than 180 days are deleted.
+- Limits: validation, 1 request per 2 s and 120 an hour per address (in memory only), at most 20,000 records a day (counter table) so the free D1 limits stay safe. Any failure is ignored by the game.
+- Left out: anything not on exactly usehead.pages.dev (previews, local, `bun run share`), automated browsers, `?nostats`, and any device that has signed in to the stats page (`nodrunner.nostats` in localStorage). `bun run smoke-live` blocks the requests.
+- Private page: https://usehead.pages.dev/stats (password = Cloudflare secret `STATS_PASSWORD` on project `usehead`; never commit it). To change it: `printf 'NEWPASSWORD' | bun --bun wrangler pages secret put STATS_PASSWORD --project-name usehead`, then `bun run deploy`. Five wrong tries lock an address out for 10 minutes.
+- Privacy page `privacy.html` (linked from the home screen) describes exactly what is collected. Keep it in step with any change.
+
+### "review the stats" (owner's command)
+
+When the owner says "review the stats": run `bun run stats-review` (add a number of days, default 30, or `all`). Then tell the owner, in plain English:
+1. The three biggest problems (where players drop off or struggle most), biggest first.
+2. How confident you are in each, given the number of runs (under 20: too few to tell; under 100: a first hint; under 500: fairly reliable; more: reliable), with the ± margin.
+3. What you'd change for each.
+Then WAIT for the owner's approval before changing anything.
+
 ## Privacy and safety (from the spec)
 
-- Camera video never leaves the device. No personal data beyond a nickname.
+- Camera video never leaves the device. No personal data beyond a nickname (the anonymous stats above hold nothing personal).
 - Head movements stay small. Show a break reminder after several runs.
 - No rapid flashing effects.

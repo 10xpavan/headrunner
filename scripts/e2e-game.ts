@@ -237,7 +237,7 @@ async function botStep(page: Page): Promise<string> {
 {
   const { page, ctx, errors } = await open("/?seed=3&tutorial=0", undefined, false, true);
   const vis = (sel: string) => page.locator(sel).first().isVisible();
-  check(!(await vis('[data-act="hangar"]')) && !(await vis("#hud .missions .mi")) && !(await vis('[data-x="daily"]')), "first visit: only the Play buttons (no hangar, missions or daily yet)");
+  check(!(await vis('[data-x="hangar"]')) && !(await vis("#hud .missions .mi")) && !(await vis('[data-x="daily"]')), "first visit: only the Play buttons (no hangar, missions or daily yet)");
   check(await vis('[data-act="keys"]'), "first visit: Play is there");
   const endRun = async () => {
     await page.keyboard.press("Enter");
@@ -246,17 +246,28 @@ async function botStep(page: Page): Promise<string> {
     await page.waitForTimeout(400);
   };
   await endRun();
-  check((await vis('[data-act="hangar"]')) && (await page.locator('[data-act="hangar"] .new').count()) === 1, "after the first run: Hangar appears with a NEW! tag");
+  // The crash screen stays simple: score, Play again, Menu (and Share). Everything else is on the home screen.
+  check((await vis('#hud .panel .big')) && (await vis('[data-act="keys"]')) && (await vis('[data-act="menu"]')), "crash screen: big score, Play again and Menu");
+  check(!(await vis('[data-x="hangar"]')) && !(await vis("#hud .rank")) && !(await vis("#hud .boosters")) && !(await vis('[data-act="head"]')) && !(await vis('[data-act="recal"]')), "crash screen: no hangar, rank, boosters or head buttons");
+  await page.click('[data-act="menu"]');
+  await page.waitForTimeout(200);
+  check((await state(page)).state === "title", "Menu goes back to the home screen");
+  check((await vis('[data-x="hangar"]')) && (await page.locator('[data-x="hangar"] .new').count()) === 1, "after the first run: Hangar appears with a NEW! tag");
   check(await vis("#hud .missions .mi"), "after the first run: missions appear");
   check(/5 gaps/.test((await page.locator("#hud .missions").textContent()) ?? ""), "the first mission is an easy one (5 gaps)");
   check(!(await vis('[data-x="board"]')), "the leaderboard waits for the second run");
-  await page.waitForTimeout(1700); // restart is allowed 1.5 s after a crash
   await endRun();
+  await page.click('[data-act="menu"]');
+  await page.waitForTimeout(200);
   check((await vis('[data-x="board"]')) && (await vis('[data-x="daily"]')), "after the second run: Daily challenge and Leaderboard appear");
-  await page.click('[data-act="hangar"]');
+  await page.click('[data-x="hangar"]');
   await page.keyboard.press("Escape");
   await page.waitForTimeout(200);
-  check((await page.locator('[data-act="hangar"] .new').count()) === 0, "NEW! goes away once you've opened it");
+  check((await page.locator('[data-x="hangar"] .new').count()) === 0, "NEW! goes away once you've opened it");
+  check(await vis("#hud .panel .fine"), "home screen shows the privacy note");
+  const log = await page.evaluate(() => { const st = (window as any).__game.scene().stats; return { enabled: st.enabled, log: st.log }; });
+  check(!log.enabled && log.log.length === 1 && log.log[0].again === true && log.log[0].ctl === "keys",
+    "stats: one record per run with play-again marked (never sent from test copies)", JSON.stringify(log));
   check(errors.length === 0, "no browser errors (first visit)", errors.join(" | "));
   await ctx.close();
 }
@@ -273,7 +284,7 @@ async function botStep(page: Page): Promise<string> {
   await page.waitForTimeout(400);
   const missionRows = await page.locator("#hud .missions .mi").count();
   check(missionRows === 3, "title shows three missions", `${missionRows}`);
-  await page.click('[data-act="hangar"]');
+  await page.click('[data-x="hangar"]');
   await page.waitForTimeout(200);
   check(await page.locator("#hangar").isVisible(), "hangar opens");
   await page.keyboard.press("Enter"); // must not start a run while the hangar is open
@@ -343,7 +354,9 @@ async function botStep(page: Page): Promise<string> {
   });
   check(r.rank === 3 && r.saved === 3, "a run's points raise your rank (and it's saved)", JSON.stringify(r));
   check(r.owned, "the rank reward is given (Bubblegum trail unlocked)");
-  check(/\+\d+/.test((await page.locator("#hud .rank .gain").textContent()) ?? ""), "game over shows the rank points you just earned");
+  await page.click('[data-act="menu"]');
+  await page.waitForTimeout(200);
+  check(/\+\d+/.test((await page.locator("#hud .rank .gain").textContent()) ?? ""), "the home screen shows the rank points you just earned");
   check(errors.length === 0, "no browser errors (rank)", errors.join(" | "));
   await ctx.close();
 }
@@ -373,8 +386,10 @@ async function botStep(page: Page): Promise<string> {
   check(r.turbo > 0 && r.gems >= 100, "Turbo start is used on the run, free the first time (gems not taken)", JSON.stringify(r));
   await page.evaluate(() => ((window as any).__game.scene().world.alive = false));
   await page.waitForTimeout(500);
+  check(!(await row.isVisible()), "boosters aren't on the crash screen");
+  await page.click('[data-act="menu"]');
+  await page.waitForTimeout(200);
   check(/60 ◆/.test((await row.textContent()) ?? "") && !/FREE TODAY/.test((await row.textContent()) ?? ""), "after the free one, boosters cost gems");
-  await page.waitForTimeout(1200);
   await page.click('[data-b="shield"]');
   const before = await page.evaluate(() => (window as any).__game.scene().shop.gems);
   await page.keyboard.press("Enter");
@@ -427,7 +442,7 @@ async function botStep(page: Page): Promise<string> {
 {
   const { page, ctx, errors } = await open("/?seed=5&tutorial=0");
   const mixBtn = page.locator("#hud .mashup");
-  const songsBtn = page.locator("#hud .songsbtn");
+  const songsBtn = page.locator('#hud [data-x="songs"]');
   check(await mixBtn.isVisible(), "Mashup button is on the main screen, next to the sound button");
   check((await mixBtn.textContent())!.includes("ON"), "Mashup is on by default");
   await mixBtn.click(); // turn it off for the one-track check
@@ -594,10 +609,10 @@ async function botStep(page: Page): Promise<string> {
   check(/[?&]g=1/.test(clip), "the link carries your ghost so friends can race it");
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("nodrunner.dailyGhost") ?? "null"));
   check(saved?.day === d.day && /^1/.test(saved?.g ?? ""), "your best daily run is kept as a ghost to race next time");
-  await page.waitForTimeout(1700);
-  await page.click('[data-x="daily"]');
+  await page.waitForTimeout(600);
+  await page.click('[data-act="keys"]');
   await page.waitForTimeout(400);
-  check(await page.evaluate(() => !!(window as any).__game.scene().ghost), "playing the daily again races your own best ghost");
+  check(await page.evaluate(() => !!(window as any).__game.scene().ghost && !!(window as any).__game.scene().dailyDay), "playing the daily again races your own best ghost");
   check(errors.length === 0, "no browser errors (online)", errors.join(" | "));
   await ctx.close();
 }

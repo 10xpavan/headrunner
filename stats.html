@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Nod Runner: player stats (private)</title>
+    <link rel="stylesheet" href="/src/pages.css" />
+    <link rel="stylesheet" href="/src/stats/stats.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Player stats</h1>
+      <p class="dim">Private. Anonymous records from real players (one per run). Your own devices are left out once you sign in here.</p>
+      <form id="login" class="card">
+        <label for="pw">Password</label><br />
+        <input id="pw" type="password" autocomplete="current-password" required />
+        <button type="submit">Show stats</button>
+        <p id="why" class="dim"></p>
+      </form>
+      <div id="out" hidden></div>
+    </main>
+    <div id="tip" role="tooltip" hidden></div>
+    <script type="module" src="/src/stats/page.ts"></script>
+  </body>
+</html>

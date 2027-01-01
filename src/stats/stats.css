@@ -1,0 +1,24 @@
+/* Stats page charts: one series, one hue (validated default slot 1 on the dark surface), thin bars, direct labels. */
+.range { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.tile b { display: block; font-size: 28px; font-weight: 800; }
+.tile span { color: var(--dim); font-size: 13px; }
+.chart h2 { margin: 0 0 4px; font-size: 17px; }
+.chart .means { margin: 0 0 12px; }
+.chart .sure { margin: 8px 0 0; font-size: 13px; color: var(--dim); }
+.bars { display: grid; grid-template-columns: minmax(120px, 38%) 1fr; gap: 6px 10px; align-items: center; }
+.bars .lab { font-size: 14px; color: var(--text); }
+.bars .track { position: relative; height: 22px; display: flex; align-items: center; gap: 8px; }
+.bars .bar { height: 14px; min-width: 2px; background: var(--accent); border-radius: 0 4px 4px 0; }
+.bars .val { font-size: 13px; color: var(--text); white-space: nowrap; }
+.bars .row:hover .bar, .bars .track:focus .bar { filter: brightness(1.25); }
+.cols { display: flex; align-items: flex-end; gap: 2px; height: 120px; border-bottom: 1px solid var(--line); }
+.cols i { flex: 1; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 2px; }
+.cols i:hover, .cols i:focus { filter: brightness(1.25); outline: none; }
+.axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); margin-top: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--dim); font-weight: 600; }
+#tip { position: fixed; pointer-events: none; background: #000d; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 13px; z-index: 5; }
+#tip b { font-size: 15px; }

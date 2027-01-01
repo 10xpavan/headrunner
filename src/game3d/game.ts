@@ -1,6 +1,8 @@
 // The 3D game: screens (title, countdown, play, pause, game over), the HUD, head controls, and drawing with Three.js.
 // Game rules live in ../game/world.ts; this file only shows them.
 
+import { StatsReporter } from "./stats";
+import type { Controls as StatControls, End } from "../game/stats";
 import { BOOSTERS, loadBoosters, payFor, priceToday, type BoosterId, type BoosterState } from "../game/boosters";
 import { GhostRecorder, GhostPlayer, decodeGhost, type GhostData } from "../game/ghost";
 import { loadRank, addPoints, pointsToNext, runPoints, rewardFor, rewardText, type RankState, type Reward } from "../game/rank";
@@ -126,6 +128,9 @@ export class Game {
   private rainbow = false;
   hangarOpen = false;
   readonly online = new Online();
+  /** Anonymous run stats (see src/game3d/stats.ts). */
+  readonly stats = new StatsReporter();
+  private lastHit: End = "lane";
   /** Which menu features the player has unlocked by playing (Evolved UI). */
   reveal: RevealState = loadReveal(localStorage.getItem(revealKey), Number(localStorage.getItem("nodrunner.best") ?? 0));
   /** The day of the daily challenge being played, or null for a normal run. */
@@ -217,7 +222,11 @@ export class Game {
       if (this.state === "playing" || this.state === "countdown") this.pause("face");
     };
     this.head.onFaceBack = () => this.maybeAutoResume();
-    this.head.onStatus = () => this.refreshPanel();
+    this.head.onStatus = () => {
+      this.stats.cam = this.head.camera;
+      this.stats.cal = this.head.calib;
+      this.refreshPanel();
+    };
 
     document.addEventListener("visibilitychange", () => (document.hidden ? this.pause("away") : this.maybeAutoResume()));
     addEventListener("blur", () => this.pause("away"));
@@ -264,6 +273,11 @@ export class Game {
         border-radius:999px;padding:10px 18px;border:2px solid #6ff7ff;background:#29c8ff22;box-shadow:0 0 14px #29c8ff55}
       #hud .panel button.primary{border-color:#ff4fd8;background:linear-gradient(90deg,#ff3fa4,#a855f7);box-shadow:0 0 18px #ff3fd688}
       #hud .panel button[hidden]{display:none}
+      #hud .panel .big{font:900 clamp(44px,12vmin,96px) Orbitron,system-ui,sans-serif;line-height:1.05;color:#fff;text-shadow:0 0 18px #29c8ff,0 0 4px #000}
+      #hud .panel .big:empty{display:none}
+      #hud .panel .fine{margin-top:12px;font:11px system-ui,sans-serif;color:#aab;text-shadow:none;display:flex;flex-direction:column;gap:6px;align-items:center}
+      #hud .panel .fine[hidden],#hud .panel .fine a[hidden]{display:none}
+      #hud .panel .fine a{color:#9ff;cursor:pointer;pointer-events:auto;text-decoration:underline}
       #hud .audiobar{position:absolute;display:flex;gap:6px;align-items:center}
       #hud .audiobar button{position:static;pointer-events:auto;cursor:pointer;background:#ffffff14;color:#fff;border:1px solid #ffffff44;
         border-radius:999px;font:700 12px Orbitron,system-ui,sans-serif;padding:4px 10px}
@@ -278,6 +292,7 @@ export class Game {
       #hud .extras{margin:10px auto 0;display:flex;flex-wrap:wrap;gap:6px 8px;justify-content:center;max-width:520px}
       #hud .extras[hidden]{display:none}
       #hud .boosters{margin:10px auto 0;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;font:700 11px Orbitron,system-ui,sans-serif;color:#b8f7ff;letter-spacing:1px}
+      #hud .boosters[hidden]{display:none}
       #hud .boosters button{pointer-events:auto;cursor:pointer;background:#29c8ff12;color:#dff;border:1px solid #29c8ff66;border-radius:999px;font:700 12px Orbitron,system-ui,sans-serif;padding:6px 11px}
       #hud .boosters button.on{background:linear-gradient(90deg,#29c8ff,#7dffb0);color:#04121c;border-color:transparent;box-shadow:0 0 14px #29c8ff88}
       #hud .boosters button small{opacity:.8;margin-left:4px}
@@ -365,25 +380,31 @@ export class Game {
         <button class="mashup" title="Mashup: blend into a new song every few clean walls">🎧 MASHUP OFF</button>
         <button class="pausebtn" title="Pause (P or Esc)" hidden>⏸</button></div>
       <div class="prompt" hidden></div><div class="count" hidden></div>
-      <div class="panel" hidden><h1></h1><p></p><div class="missions"></div><div class="btns">
+      <div class="panel" hidden><h1></h1><div class="big"></div><p></p><div class="missions"></div><div class="btns">
         <button class="primary" data-act="head">🙂 Play with your head</button>
         <button data-act="keys">⌨ Keyboard / touch</button>
-        <button data-act="hangar">🚀 Hangar</button>
-        <button data-act="recal" hidden>⟲ Redo head setup</button>
-      </div><div class="boosters" hidden></div><div class="extras" hidden><button data-x="daily">📅 DAILY CHALLENGE</button><button data-x="board">🏆 LEADERBOARD</button><button data-x="share">📤 SHARE</button><button data-x="ghost" class="hot" hidden>👻 RACE</button><small></small></div><div class="songs" hidden><button class="mashup2" title="Mashup: blend into a new song every few clean walls">🎧 MASHUP OFF</button><button class="songsbtn" title="Play your own songs (they stay on this device)">🎵 MY SONGS</button>
-        <input type="file" accept="audio/*" multiple hidden><small></small></div></div>`;
+        <button data-act="resume" hidden>▶ Resume</button>
+        <button data-act="menu" hidden>☰ Menu</button>
+        <button data-act="recal" hidden>🙂 Head not responding? Set it up again</button>
+      </div><div class="boosters" hidden></div><div class="extras" hidden><button data-x="ghost" class="hot" hidden>👻 RACE</button><button data-x="daily">📅 DAILY</button><button data-x="board">🏆 LEADERBOARD</button><button data-x="hangar">🚀 HANGAR</button><button data-x="songs" title="Play your own songs (they stay on this device)">🎵 MY SONGS</button><button data-x="share">📤 SHARE</button><small></small></div><div class="songs" hidden>
+        <input type="file" accept="audio/*" multiple hidden><small></small></div>
+        <div class="fine" hidden><a data-act="headoff" hidden>Turn off head controls</a><span>🔒 Your camera stays on your device. We count anonymous game stats (no names, no video). <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></span></div></div>`;
     document.body.appendChild(hud);
     for (const k of ["score", "coins", "combo", "best", "powers", "prompt", "panel", "mute", "pausebtn", "count"]) this.hud[k] = hud.querySelector(`.${k}`)!;
     this.hud.root = hud;
     this.hud.btnHead = hud.querySelector('[data-act="head"]')!;
     this.hud.btnKeys = hud.querySelector('[data-act="keys"]')!;
     this.hud.btnRecal = hud.querySelector('[data-act="recal"]')!;
-    this.hud.btnHangar = hud.querySelector('[data-act="hangar"]')!;
+    this.hud.btnResume = hud.querySelector('[data-act="resume"]')!;
+    this.hud.btnMenu = hud.querySelector('[data-act="menu"]')!;
+    this.hud.btnHeadOff = hud.querySelector('[data-act="headoff"]')!;
+    this.hud.fine = hud.querySelector(".panel .fine")!;
+    this.hud.big = hud.querySelector(".panel .big")!;
+    this.hud.btnHangar = hud.querySelector('[data-x="hangar"]')!;
     this.hud.missions = hud.querySelector(".missions")!;
     this.hud.audiobar = hud.querySelector(".audiobar")!;
     this.hud.btnMix = hud.querySelector(".mashup")!;
-    this.hud.btnSongs = hud.querySelector(".songsbtn")!;
-    this.hud.btnMix2 = hud.querySelector(".mashup2")!;
+    this.hud.btnSongs = hud.querySelector('[data-x="songs"]')!;
     this.hud.extras = hud.querySelector(".extras")!;
     this.hud.btnDaily = hud.querySelector('[data-x="daily"]')!;
     this.hud.btnBoard = hud.querySelector('[data-x="board"]')!;
@@ -487,7 +508,7 @@ export class Game {
       };
       m.onSongsChanged = () => this.updateMixButtons();
     };
-    for (const b of [this.hud.btnMix!, this.hud.btnMix2!])
+    for (const b of [this.hud.btnMix!])
       stop(b, () => {
         this.audio.unlock();
         this.audio.setMixMode(!this.audio.mixMode);
@@ -510,9 +531,14 @@ export class Game {
       });
     });
     stop(this.hud.btnRecal!, () => {
-      this.head.detector.recalibrate();
-      this.head.wizard.start();
+      this.setPanel("", "");
+      this.head.startSetup();
     });
+    stop(this.hud.btnResume!, () => this.startCountdown());
+    stop(this.hud.btnMenu!, () => this.goHome());
+    stop(this.hud.btnHeadOff!, () => this.head.stop());
+    const priv = this.hud.fine!.querySelector('a[href]') as HTMLElement;
+    for (const ev of ["pointerdown", "pointerup", "click"] as const) priv.addEventListener(ev, (e) => e.stopPropagation());
     this.updateMuteButton();
     this.updateMixButtons();
   }
@@ -537,7 +563,7 @@ export class Game {
 
   private renderBoosters(): void {
     const el = this.hud.boosters!;
-    const menu = (this.state === "title" || this.state === "dead") && !this.hud.panel!.hidden;
+    const menu = this.state === "title" && !this.hud.panel!.hidden;
     el.hidden = !menu || !this.rank.unlocked.includes("boosters");
     if (el.hidden) return;
     const day = dayKey();
@@ -549,7 +575,7 @@ export class Game {
         const price = priceToday(b.id, this.boosters, day);
         return `<button data-b="${b.id}" class="${this.booster === b.id ? "on" : ""}" title="${b.desc}">${b.icon} ${b.name}<small>${price ? `${price} ◆` : "FREE"}</small></button>`;
       }).join("") +
-      `<span class="why">${chosen ? `${chosen.desc}. Used on your next run (not in the daily challenge).` : "Pick one helper for your next run, or none."}</span>`;
+      (chosen ? `<span class="why">${chosen.desc}. Used on your next run (not in the daily challenge).</span>` : "");
   }
 
   private updateExtras(): void {
@@ -557,15 +583,28 @@ export class Game {
     const menu = (this.state === "title" || this.state === "dead") && !this.hud.panel!.hidden;
     this.hud.extras!.hidden = !menu;
     if (!menu) return;
-    this.hud.btnShare!.hidden = this.state !== "dead";
-    this.hud.btnGhost!.hidden = !(this.state === "title" && this.linkGhost);
+    const home = this.state === "title";
+    this.hud.btnShare!.hidden = home;
+    this.hud.btnGhost!.hidden = !(home && this.linkGhost);
     this.hud.btnGhost!.textContent = `👻 RACE ${this.friendName().toUpperCase()}'S GHOST`;
-    this.label(this.hud.btnBoard!, "board", "🏆 LEADERBOARD");
     const beat = this.params.get("beat");
-    this.hud.btnDaily!.classList.toggle("hot", !!this.params.get("daily") && this.state === "title");
-    this.label(this.hud.btnDaily!, "daily", this.state === "dead" && this.dailyDay ? "📅 TRY THE DAILY AGAIN" : "📅 DAILY CHALLENGE");
-    // Hide the whole row while nothing in it is unlocked (first visit).
-    if (this.hud.btnDaily!.hidden && this.hud.btnBoard!.hidden && this.hud.btnShare!.hidden && this.hud.btnGhost!.hidden && !this.params.get("beat")) this.hud.extras!.hidden = true;
+    this.hud.btnDaily!.classList.toggle("hot", !!this.params.get("daily") && home);
+    // The extras live on the home screen only.
+    const extra: [HTMLElement, Feature, string][] = [
+      [this.hud.btnDaily!, "daily", "📅 DAILY"],
+      [this.hud.btnBoard!, "board", "🏆 LEADERBOARD"],
+      [this.hud.btnHangar!, "hangar", "🚀 HANGAR"],
+    ];
+    for (const [el, f, text] of extra) {
+      this.label(el, f, text);
+      if (!home) el.hidden = true;
+    }
+    const n = this.audio.music?.own.length ?? 0;
+    this.label(this.hud.btnSongs!, "songs", n ? `🎵 MY SONGS (${n}) +` : "🎵 MY SONGS");
+    if (!home) this.hud.btnSongs!.hidden = true;
+    // Hide the whole row while nothing in it is showing (first visit).
+    const anyShown = [...this.hud.extras!.querySelectorAll("button")].some((b) => !b.hidden);
+    if (!anyShown && !(home && beat) && !(this.state === "dead" && (this.boardLine || this.shareNote))) this.hud.extras!.hidden = true;
     const lines: string[] = [];
     if (this.state === "title" && beat && /^\d+$/.test(beat)) {
       const by = (this.params.get("by") ?? "").slice(0, 16) || "A friend";
@@ -582,22 +621,21 @@ export class Game {
 
   private updateMixButtons(): void {
     const on = this.audio.mixMode;
-    for (const b of [this.hud.btnMix!, this.hud.btnMix2!]) {
+    for (const b of [this.hud.btnMix!]) {
       b.textContent = on ? "🎧 MASHUP ON" : "🎧 MASHUP OFF";
       b.classList.toggle("on", on);
     }
     const m = this.audio.music;
     const n = m?.own.length ?? 0;
     // The note and the song button only show on menus (start, pause, game over), never over the action.
-    const menu = this.state === "title" || this.state === "dead" || this.state === "paused";
-    this.hud.songs!.hidden = !menu || this.hud.panel!.hidden || !shown(this.reveal, "songs");
-    this.label(this.hud.btnSongs!, "songs", n ? `🎵 MY SONGS (${n}) +` : "🎵 MY SONGS");
+    const menu = this.state === "title";
+    this.hud.songs!.hidden = !menu || this.hud.panel!.hidden;
     const note = this.mixMessage
       ? this.mixMessage
       : n
         ? `Playing only your ${n} song${n > 1 ? "s" : ""} (saved on this device, never uploaded). <a data-act="clearsongs">Remove them</a>`
-        : "Music: Kevin MacLeod (incompetech.com), CC BY 4.0. Tap MY SONGS to play your own.";
-    this.hud.mixNote!.innerHTML = menu ? (on ? `Mashup: a new song blends in every ${MIX_EVERY} clean walls. ` : "") + note : "";
+        : "Music: Kevin MacLeod (incompetech.com), CC BY 4.0";
+    this.hud.mixNote!.innerHTML = menu ? note : "";
   }
 
   private toggleMute(): void {
@@ -616,16 +654,22 @@ export class Game {
     p.querySelector("h1")!.textContent = title;
     p.querySelector("p")!.textContent = text;
     (p.querySelector(".btns") as HTMLElement).hidden = !buttons;
+    // Home has the goals and extras; the crash screen only the score and two buttons; pause only resume.
+    const home = this.state === "title", dead = this.state === "dead", paused = this.state === "paused";
     this.hud.missions!.innerHTML =
-      buttons && (this.state === "title" || this.state === "dead")
+      buttons && home
         ? (shown(this.reveal, "rank") ? this.rankHtml() : "") + (shown(this.reveal, "missions") ? this.missionsHtml() : "")
-        : "";
-    this.label(this.hud.btnHangar!, "hangar", "🚀 Hangar");
-    this.hud.btnHead!.textContent = this.head.active ? "🙂 Head controls ON (turn off)" : "🙂 Play with your head";
-    this.hud.btnHead!.classList.toggle("primary", !this.head.active);
-    this.hud.btnKeys!.textContent = this.state === "dead" ? "▶ Play again" : this.head.active ? "▶ Start now" : "⌨ Keyboard / touch";
-    this.hud.btnKeys!.classList.toggle("primary", this.head.active);
-    this.hud.btnRecal!.hidden = !(this.head.status === "ready");
+        : buttons && dead ? this.doneHtml() : "";
+    if (!dead || !buttons) this.hud.big!.textContent = "";
+    this.hud.btnHead!.hidden = !(home && !this.head.active);
+    this.hud.btnKeys!.hidden = !(home || dead);
+    this.hud.btnKeys!.textContent = dead ? "▶ Play again" : this.head.active ? "▶ Start" : "⌨ Keyboard / touch";
+    this.hud.btnKeys!.classList.toggle("primary", dead || this.head.active);
+    this.hud.btnMenu!.hidden = !dead;
+    this.hud.btnResume!.hidden = !paused;
+    this.hud.btnRecal!.hidden = !(paused && this.head.status === "ready");
+    this.hud.fine!.hidden = !(home && buttons);
+    this.hud.btnHeadOff!.hidden = !(home && this.head.active);
     this.updateMixButtons();
     this.updateExtras();
   }
@@ -718,7 +762,7 @@ export class Game {
     const r = this.rank;
     const need = pointsToNext(r.rank);
     const pct = Math.min(100, Math.round((r.points / need) * 100));
-    const gained = this.state === "dead" && this.lastRunPoints ? ` <span class="gain">+${this.lastRunPoints}</span>` : "";
+    const gained = this.lastRunPoints ? ` <span class="gain">+${this.lastRunPoints}</span>` : "";
     return `<div class="rank"><div class="row"><span>PILOT RANK ${r.rank}${gained}</span><span>${r.points}/${need}</span></div>
       <div class="bar"><i style="width:${pct}%"></i></div><div class="next">Next rank: ${rewardText(rewardFor(r.rank + 1))}</div></div>`;
   }
@@ -764,6 +808,13 @@ export class Game {
       .map((m) => `<div class="mi done"><div class="row"><span>✔ ${missionText(m)}</span><span class="gem">+${m.reward} ◆</span></div></div>`)
       .join("");
     return `<div class="head"><span>MISSIONS</span><span>◆ ${this.shop.gems} gems</span></div>${done}${rows}`;
+  }
+
+  /** Crash screen: only the missions finished in this run, if any. */
+  private doneHtml(): string {
+    return this.runDone
+      .map((m) => `<div class="mi done"><div class="row"><span>✔ ${missionText(m)}</span><span class="gem">+${m.reward} ◆</span></div></div>`)
+      .join("");
   }
 
   private completeMissions(done: Mission[]): void {
@@ -833,11 +884,6 @@ export class Game {
 
   // ---------- states
 
-  private inputHint(): string {
-    if (this.head.status === "ready") return "Nod UP to start  (or press any key)";
-    return this.controls.lastSource === "touch" ? "Tap to start" : "Press any key to start";
-  }
-
   private refreshPanel(): void {
     if (this.overlayOpen) return;
     if (this.state === "title") this.showTitle();
@@ -851,14 +897,9 @@ export class Game {
     const headLine =
       h.status === "loading" ? h.message
       : h.status === "error" ? `⚠ ${h.message}`
-      : h.status === "ready" ? "Head controls on: tilt ← →, nod up to jump, nod down to slide"
-      : "Steer with your head: tilt left or right, nod up or down.";
-    this.setPanel(
-      "NOD RUNNER",
-      ["Fly through the gaps. Don't hit the walls!", "", headLine, "", this.inputHint(), this.head.active || matchMedia("(hover: none)").matches ? "" : "Keys: ← → move   ↑ jump   ↓ slide   M sound"]
-        .filter((l, i, a) => l || (i > 0 && a[i - 1])).join("\n"),
-      true,
-    );
+      : h.status === "ready" ? "Tilt ← → to move, nod up to jump, nod down to slide.\nNod up to start."
+      : "Steer with your head (tilt and nod), or with keys or swipes.";
+    this.setPanel("NOD RUNNER", ["Fly through the gaps. Don't hit the walls!", headLine].join("\n"), true);
   }
 
   startRun(opts: { tutorial?: boolean; seed?: number; countdown?: boolean; daily?: string; ghost?: GhostData; ghostName?: string } = {}): void {
@@ -918,6 +959,7 @@ export class Game {
     this.runs++;
     this.run = emptyRun();
     this.runDone = [];
+    this.lastRunPoints = 0;
     this.missions.startRun();
     this.bestPassed = false;
     const bonus = claimDailyBonus(this.shop);
@@ -927,6 +969,9 @@ export class Game {
     }
     this.setPanel("", "");
     if (daily) setTimeout(() => this.popup(`DAILY CHALLENGE · ${daily}`, "#ffe066", 0.3), 300);
+    this.stats.cam = this.head.camera;
+    this.stats.cal = this.head.calib;
+    this.stats.runStarted(this.controlsNow(), wantTutorial);
     console.info(`Run ${this.runs} started (seed ${seed}${wantTutorial ? ", tutorial" : ""})`);
     if (opts.countdown) this.startCountdown();
     else {
@@ -957,8 +1002,15 @@ export class Game {
     this.audio.stopMusic();
   }
 
+  /** Which controls the player is using, for the stats. */
+  private controlsNow(): StatControls {
+    if (this.head.status === "ready") return "head";
+    return this.controls.lastSource === "touch" ? "touch" : "keys";
+  }
+
   private gameOver(): void {
     this.state = "dead";
+    this.stats.runEnded(this.lastHit, this.world.time, this.world.score, this.controlsNow());
     this.deadAt = performance.now();
     this.audio.stopMusic();
     const score = this.world.score;
@@ -1031,19 +1083,28 @@ export class Game {
   private showGameOver(): void {
     const w = this.world;
     const score = w.score;
-    const again = this.head.status === "ready" ? "Nod UP to fly again  (or press any key)" : this.controls.lastSource === "touch" ? "Tap or swipe to play again" : "Press any key to play again";
+    const gems = w.coins + this.runDone.reduce((a, m) => a + m.reward, 0);
+    const again = this.head.status === "ready" ? "Nod up to fly again" : this.controls.lastSource === "touch" ? "Tap to fly again" : "Press any key to fly again";
     this.setPanel(
-      this.newBest ? "NEW BEST!" : "CRASHED!",
+      this.newBest ? "NEW BEST!" : "CRASHED",
       [
-        `Score ${score}`,
-        `Gems +${w.coins + this.runDone.reduce((a, m) => a + m.reward, 0)}   Best combo ${w.bestCombo}   Near misses ${w.nearMisses}`,
-        this.newBest ? "" : `Best ${this.lastPrevBest}  (only ${this.lastPrevBest - score} short!)`,
-        this.runs % BREAK_EVERY === 0 ? "\nYou've played a while. Rest your neck and eyes for a minute? 🙂" : "",
-        "",
+        (this.newBest ? "" : `Best ${this.lastPrevBest.toLocaleString()}`) + (gems ? `${this.newBest ? "" : "  ·  "}+${gems} ◆` : ""),
+        this.runs % BREAK_EVERY === 0 ? "You've played a while. Rest your neck and eyes for a minute? 🙂" : "",
         again,
-      ].filter((l) => l !== "" || true).join("\n").replace(/\n{3,}/g, "\n\n"),
+      ].filter(Boolean).join("\n"),
       true,
     );
+    this.hud.big!.textContent = score.toLocaleString();
+  }
+
+  /** Back to the home screen (from the crash screen's Menu button). */
+  private goHome(): void {
+    this.state = "title";
+    this.race = null;
+    this.dailyDay = null;
+    this.world = this.titleWorld();
+    this.clearObjects();
+    this.showTitle();
   }
 
   private showPaused(): void {
@@ -1051,7 +1112,7 @@ export class Game {
       this.pauseReason === "face" ? "Can't see your face. Come back into view and it carries on by itself."
       : this.head.active ? "Look at the screen and it carries on by itself, or press any key."
       : this.controls.lastSource === "touch" ? "Tap to continue" : "Press any key to continue";
-    this.setPanel("PAUSED", why);
+    this.setPanel("PAUSED", why, true);
   }
 
   pause(reason: PauseReason = "manual"): void {
@@ -1110,6 +1171,10 @@ export class Game {
     if (this.hud.pausebtn!.hidden === showPause) this.hud.pausebtn!.hidden = !showPause;
     if (now - this.fpsStart >= 1000) {
       this.fps = (this.frames * 1000) / (now - this.fpsStart);
+      if (this.state === "playing") {
+        this.stats.frame(this.fps);
+        this.stats.progress(this.world.time, this.world.score, this.controlsNow());
+      }
       this.frames = 0;
       this.fpsStart = now;
       this.adaptQuality();
@@ -1239,6 +1304,7 @@ export class Game {
         a.shieldUsed();
         break;
       case "hit":
+        this.lastHit = e.kind === "barrier" ? "jump" : e.kind === "beam" ? "slide" : "lane";
         this.jolt = 1;
         if (!this.world.shield) a.crash();
         break;

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nod Runner: privacy</title>
+    <link rel="stylesheet" href="/src/pages.css" />
+    <script type="module">
+      import { installErrorReporter } from "/src/ui/errors.ts";
+      installErrorReporter();
+    </script>
+  </head>
+  <body>
+    <main>
+      <h1>Privacy</h1>
+      <p class="dim">Nod Runner is a free game. It needs no account, and it collects as little as it can.</p>
+
+      <h2>🔒 Your camera</h2>
+      <p>The face tracking runs entirely inside your browser. Your camera video never leaves your device. It is never recorded, saved or uploaded.</p>
+
+      <h2>🏆 Leaderboard (only if you pick a nickname)</h2>
+      <p>If you choose a nickname, your nickname, score and distance are saved for the leaderboard, with the time they were saved. Nothing else.</p>
+
+      <h2>📊 Anonymous game stats</h2>
+      <p>To find out where players struggle, the game sends one small anonymous record after each run (or when you leave). It says only:</p>
+      <ul>
+        <li>whether you allowed the camera, and whether you finished the head setup;</li>
+        <li>whether you played with your head, keyboard or touch;</li>
+        <li>the kind of device (computer, phone or tablet) and how smoothly the game ran (frames per second);</li>
+        <li>how long the run lasted, your score, which kind of wall ended it, and whether you played again;</li>
+        <li>the day (not the time).</li>
+      </ul>
+      <p>It contains no name, no ID, no IP address, no video and nothing that could identify you or link your runs together. Records are deleted after 180 days.</p>
+
+      <h2>🎵 Your songs</h2>
+      <p>Songs you add with MY SONGS are saved in your browser on your device only. They are never uploaded.</p>
+
+      <h2>On your device</h2>
+      <p>Your best score, gems, settings and progress are kept in your browser's storage on your device. Clearing your browser data removes them.</p>
+
+      <p><a href="/">← Back to the game</a></p>
+    </main>
+  </body>
+</html>

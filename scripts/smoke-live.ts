@@ -1,7 +1,7 @@
-// Quick check of the live site (no scores are sent: the leaderboard POST is blocked here).
+// Quick check of the live site (no scores or stats are sent: those requests are blocked here).
 // Usage: bun scripts/smoke-live.ts [url]
 import { chromium } from "playwright";
-const BASE = process.argv[2] ?? "https://nod-runner.pages.dev";
+const BASE = process.argv[2] ?? "https://usehead.pages.dev";
 let fails = 0;
 const check = (ok: boolean, what: string, d = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${what}${d ? "  — " + d : ""}`); if (!ok) fails++; };
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
@@ -11,8 +11,8 @@ for (const [name, vp, touch] of [["laptop", { width: 1280, height: 720 }, false]
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await page.route("**/api/scores", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 200, body: '{"ok":true}' }) : r.continue()));
-  await page.goto(BASE + "/?tutorial=0&head=0");
+  await page.route("**/api/**", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 200, body: '{"ok":true}' }) : r.continue()));
+  await page.goto(BASE + "/?tutorial=0&head=0&nostats");
   await page.waitForFunction(() => (window as any).__game?.scene()?.world, null, { timeout: 30000 });
   const board = await page.evaluate(async () => (await fetch("/api/scores?board=week")).status);
   check(board === 200, `${name}: leaderboard reachable from the page`);

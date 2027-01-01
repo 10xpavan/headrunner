@@ -32,7 +32,7 @@ A free browser game you play with your head, built as an experiment and to reach
 | Language | TypeScript |
 | 3D engine | Three.js (replaces Phaser) |
 | Head tracking | MediaPipe Face Landmarker, in the browser |
-| Hosting, leaderboard | Cloudflare free plan (Pages, Workers, D1) |
+| Hosting, leaderboard, stats | Cloudflare free plan (Pages, Workers, D1) at https://usehead.pages.dev |
 
 ## Look
 
@@ -87,9 +87,25 @@ A free browser game you play with your head, built as an experiment and to reach
 
 ## Safety and quality
 
-- Camera video never leaves the device. No personal data beyond a nickname.
+- Camera video never leaves the device. No personal data beyond a nickname. Game stats are anonymous.
 - Small head movements, a gentle break reminder, no rapid flashing.
 - Smooth on a normal laptop first, then portrait on a mid-range phone. Small download.
+
+## Simple screens (owner, 2027-01-01)
+
+- The crash screen was overwhelming (best score, gems, settings, head setup, boosters). Rule: cut everything a player doesn't need right then.
+- Crash screen: the score (big), best and gems gained, any mission just finished, **Play again**, **Menu**, and a small Share.
+- Home screen: play buttons, pilot rank, missions, boosters, and small buttons for Daily, Leaderboard, Hangar and My songs, with the music credit and a privacy note.
+- "Redo head setup" was unclear, so it's gone. When head controls are on, the pause menu offers "Head not responding? Set it up again".
+
+## Player stats (owner, 2027-01-01)
+
+- Automatic, anonymous stats to see where people struggle. No feedback button.
+- One small request per run (also sent if the player leaves early, and once for a visit that never starts a run): camera allowed or denied, head setup finished or abandoned, head or keyboard/touch, device type and average frame rate, run length and score, the wall type that ended the run, and whether they pressed play again.
+- No names, IDs, IP addresses or video. Explained on the privacy page (linked from the home screen).
+- Checked and rate-limited on the server, capped per day to stay within Cloudflare's free limits. If saving fails, the game carries on normally.
+- A private, password-protected stats page (https://usehead.pages.dev/stats) with simple charts and plain-English explanations. The owner's own devices and test copies are left out.
+- "Review the stats": on request, Claude reports the three biggest problems, how confident it is given the number of runs, and what it would change, then waits for approval.
 
 ## Build order
 
@@ -105,7 +121,7 @@ A free browser game you play with your head, built as an experiment and to reach
 - A new player can start a run without any instructions.
 - Head moves register reliably on a laptop, with no noticeable delay.
 - The game runs smoothly while the camera is tracking.
-- It is live at a public link with a working leaderboard.
+- It is live at a public link with a working leaderboard. ✅ https://usehead.pages.dev (2027-01-01)
 
 ## Gamification (owner-approved 2026-12-31)
 

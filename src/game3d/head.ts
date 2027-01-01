@@ -6,6 +6,7 @@ import { HeadTracker, explainCameraError } from "../head/tracker";
 import { CamWindow, type CamRect } from "../head/camwindow";
 import { CalibrationWizard, STORE_CALIBRATED } from "../head/calibration";
 import { reportError, addReportInfo } from "../ui/errors";
+import type { Calibration, Camera } from "../game/stats";
 
 const STORE_SETTINGS = "nodrunner.headtest.settings"; // shared with the head test page
 export const STORE_USE_HEAD = "nodrunner.useHead";
@@ -17,6 +18,9 @@ export class HeadControl {
   message = "";
   faceVisible = false;
   moves = 0;
+  /** For the anonymous stats: did the camera start, and how did the setup guide go. */
+  camera: Camera = "unused";
+  calib: Calibration = "none";
   readonly detector: GestureDetector;
   readonly tracker = new HeadTracker();
   readonly cam: CamWindow;
@@ -55,7 +59,14 @@ export class HeadControl {
     this.cam.onRecentre = () => this.detector.recalibrate();
     this.wizard = new CalibrationWizard(parent, this.detector);
     this.wizard.onSettingsChange = () => localStorage.setItem(STORE_SETTINGS, JSON.stringify(this.detector.settings));
-    this.wizard.onFinish = this.wizard.onSkip = () => this.setStatus("ready", "");
+    this.wizard.onFinish = () => {
+      this.calib = "done";
+      this.setStatus("ready", "");
+    };
+    this.wizard.onSkip = () => {
+      if (this.calib !== "done") this.calib = "skipped";
+      this.setStatus("ready", "");
+    };
     this.tracker.onDelegateChange = () => this.detector.softReset();
     this.tracker.onFrame = (f) => {
       const now = performance.now();
@@ -133,18 +144,28 @@ export class HeadControl {
       this.setStatus("loading", "Starting camera… allow access if your browser asks.");
       await this.tracker.startCamera(this.video);
     } catch (e) {
+      const name = (e as { name?: string })?.name ?? "";
+      this.camera = name === "NotAllowedError" || name === "SecurityError" ? "denied" : "failed";
       const msg = this.tracker.ready ? explainCameraError(e) : "The face tracker failed to load. Check your internet connection and reload.";
       this.setStatus("error", msg);
       reportError(e, msg);
       return;
     }
     localStorage.setItem(STORE_USE_HEAD, "1");
+    this.camera = "allowed";
     this.cam.setEnabled(true);
     this.detector.recalibrate();
     if (!localStorage.getItem(STORE_CALIBRATED) && !this.params.has("skipcal")) {
-      this.setStatus("calibrating", "");
-      this.wizard.start();
+      this.startSetup();
     } else this.setStatus("ready", "");
+  }
+
+  /** Open the setup guide (first time, or when the player asks for it). */
+  startSetup(): void {
+    if (this.calib !== "done") this.calib = "abandoned"; // until it's finished or skipped
+    this.detector.recalibrate();
+    this.setStatus("calibrating", "");
+    this.wizard.start();
   }
 
   stop(): void {

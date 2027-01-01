@@ -1,5 +1,5 @@
 # Cloudflare Pages (free plan): the built game in dist/, the leaderboard API in functions/, scores in a D1 database.
-name = "nod-runner"
+name = "usehead"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-12-01"
 

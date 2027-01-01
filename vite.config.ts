@@ -14,6 +14,8 @@ export default defineConfig({
       input: {
         main: "index.html",
         headtest: "headtest.html",
+        privacy: "privacy.html",
+        stats: "stats.html",
       },
     },
   },

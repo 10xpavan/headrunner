@@ -11,12 +11,13 @@ Agreed order (white-hat only: no loot boxes, timers, streak punishment or FOMO):
 4. ✅ DONE (src/game/ghost.ts; courses now depend only on the seed). Ghost race: the "beat my score" link carries the course seed + a compact path; the friend races a see-through ghost. Daily challenge: race your own best daily ghost.
 5. ✅ DONE (src/game/boosters.ts; not used in the daily). Pre-run booster pick (Meaningful Choice + Boosters): head start / opening shield / strong magnet; one free a day, others cost gems; unlocked at rank 4.
 Then: Cloudflare (the owner signs in with `! bun run cf login`, planned for 2027-01-01 / 2027-01-02), create the D1 database, put its id in wrangler.toml, `bun run deploy`, test the live leaderboard.
-All 5 done and pushed on 2026-12-31. ✅ LIVE on 2027-01-01 at https://nod-runner.pages.dev (D1 database created, tables applied, leaderboard save/read/delete tested on the real server, `bun run smoke-live` passes on laptop and phone sizes).
-NEXT: the owner tries the live game on a laptop and a real phone (swipe and head) and reports back, plus feedback on the 5 gamification items. Then fix whatever they find.
+All 5 done and pushed on 2026-12-31. ✅ LIVE on 2027-01-01 (now https://usehead.pages.dev; D1 database created, tables applied, leaderboard save/read/delete tested on the real server, `bun run smoke-live` passes on laptop and phone sizes).
+2027-01-01 (later): moved to https://usehead.pages.dev (old address forwards), anonymous player stats + private stats page (/stats) + "review the stats" command, and much simpler crash screen (see CLAUDE.md "Menus" and "Player stats").
+NEXT: the owner tries the live game on a laptop and a real phone (swipe and head), signs in once to /stats on each of their devices (so their runs are left out), and reports back. Later, on request, "review the stats".
 
 ## Current state (updated 2027-01-01)
 
-**Stage 6 is LIVE (2027-01-01): https://nod-runner.pages.dev.** Cloudflare signed in (wrangler login on this machine). Pages project `nod-runner`, D1 `nod-runner-scores` (id in wrangler.toml). Redeploy any time with `bun run deploy`; check the live site with `bun run smoke-live` (it blocks score sending, so the board stays clean). The public board started empty (a test score was deleted). Waiting for the owner to try it on a laptop and a real phone.
+**Stage 6 is LIVE (2027-01-01): https://usehead.pages.dev** (renamed from nod-runner the same day; the old address forwards). Player stats page: https://usehead.pages.dev/stats (password given to the owner in chat; a Cloudflare secret, never committed). Cloudflare signed in (wrangler login on this machine). Pages project `usehead`, D1 `nod-runner-scores` (id in wrangler.toml). Redeploy any time with `bun run deploy`; check the live site with `bun run smoke-live` (it blocks score sending, so the board stays clean). The public board started empty (a test score was deleted). Waiting for the owner to try it on a laptop and a real phone.
 
 ## Earlier state (2026-12-31, after the complete brief)
 
