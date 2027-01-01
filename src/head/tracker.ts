@@ -19,6 +19,16 @@ export interface FrameInfo {
   inferenceMs: number;
 }
 
+/** Browsers built into apps (Instagram, Facebook, Snapchat, TikTok, LinkedIn, Line, Android web views) usually
+ *  can't use the camera, or never ask. */
+export function inAppBrowser(ua: string): boolean {
+  return /Instagram|FBAN|FBAV|FB_IAB|FBIOS|Snapchat|musical_ly|TikTok|Bytedance|LinkedInApp|\bLine\/|; wv\)/i.test(ua);
+}
+
+export function inAppMessage(phone = true): string {
+  return `Head controls can't use the camera inside this app. Open the link in ${phone ? "Chrome or Safari (tap ⋮ or ··· → Open in browser)" : "your normal browser"} to play with your head, or just play with ${phone ? "swipes" : "the arrow keys"}.`;
+}
+
 /** A plain-English explanation for camera errors. `retry` names the button to press again. */
 export function explainCameraError(e: unknown, retry = "Start camera", phone = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches): string {
   const name = (e as { name?: string })?.name ?? "";
@@ -62,8 +72,24 @@ export class HeadTracker {
     return this.landmarker !== null;
   }
 
-  /** Downloads and starts the face model. Tries the graphics card first, then the processor. */
-  async init(): Promise<void> {
+  private initP: Promise<void> | null = null;
+
+  /** Downloads and starts the face model (once, even if asked twice). Tries the graphics card first, then the processor. */
+  init(): Promise<void> {
+    this.initP ??= this.doInit().catch((e) => {
+      this.initP = null; // allow another try
+      throw e;
+    });
+    return this.initP;
+  }
+
+  /** Fetch the tracker files into the browser's cache in the background (no work on the page), so starting later is quick. */
+  static prefetch(): void {
+    for (const url of [`${WASM_PATH}/vision_wasm_internal.wasm`, `${WASM_PATH}/vision_wasm_internal.js`, MODEL_PATH])
+      void fetch(url, { priority: "low" } as RequestInit).then((r) => r.arrayBuffer()).catch(() => {});
+  }
+
+  private async doInit(): Promise<void> {
     if (this.landmarker) return;
     const fileset = await FilesetResolver.forVisionTasks(WASM_PATH);
     this.fileset = fileset;
@@ -117,6 +143,12 @@ export class HeadTracker {
   }
 
   async startCamera(video: HTMLVideoElement): Promise<void> {
+    await this.openCamera(video);
+    this.beginTracking();
+  }
+
+  /** Ask for the camera and start the video (no tracking yet), so the permission question comes straight away. */
+  async openCamera(video: HTMLVideoElement): Promise<void> {
     this.stopCamera();
     this.video = video;
     this.stream = await navigator.mediaDevices.getUserMedia({
@@ -127,6 +159,10 @@ export class HeadTracker {
     video.muted = true;
     video.playsInline = true;
     await video.play();
+  }
+
+  /** Start tracking faces in the open camera (after init). */
+  beginTracking(): void {
     this.running = true;
     this.lastVideoTime = -1;
     this.scheduleNext();

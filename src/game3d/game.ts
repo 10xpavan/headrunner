@@ -28,7 +28,7 @@ import {
 } from "./models";
 import { makeZones, ZONE_LENGTH, type Zone } from "./zones";
 import { Audio } from "./audio";
-import { HeadControl, STORE_USE_HEAD } from "./head";
+import { HeadControl, STORE_USE_HEAD, prefetchHeadTracker } from "./head";
 import { addReportInfo } from "../ui/errors";
 import { MissionTracker, loadMissions, emptyRun, missionText, type Mission, type RunStats } from "../game/missions";
 import { loadShop, buyOrEquip, claimDailyBonus, item, ITEMS, type ShopState, type ItemType } from "../game/shop";
@@ -239,6 +239,7 @@ export class Game {
     this.world = this.titleWorld();
     this.showTitle();
     if (this.params.get("head") === "1" || (localStorage.getItem(STORE_USE_HEAD) && this.params.get("head") !== "0")) void this.head.start();
+    else prefetchHeadTracker();
     this.renderer.setAnimationLoop(() => this.frame());
   }
 

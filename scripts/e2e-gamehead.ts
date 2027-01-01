@@ -38,6 +38,16 @@ page.on("console", (m) => {
   if (m.type() === "error" && !m.text().startsWith("INFO:")) errors.push(m.text());
 });
 step("open game with head controls");
+// Record whether the face tracker was already loaded when the camera question was asked (it shouldn't be:
+// the question must come straight away, with the download happening at the same time).
+await page.addInitScript(() => {
+  const md = navigator.mediaDevices;
+  const orig = md.getUserMedia.bind(md);
+  md.getUserMedia = (c) => {
+    (window as any).__askedBeforeTracker = !(window as any).__game?.scene()?.head?.tracker?.ready;
+    return orig(c);
+  };
+});
 await page.goto(`${BASE}/?head=1&skipcal&tutorial=0&nolight&seed=3`);
 
 const g = () =>
@@ -93,6 +103,7 @@ step("face lost pauses; face back counts down and carries on");
 await page.evaluate(() => (window as any).__game.scene().head.onFaceLost());
 s = await g();
 check(s.state === "paused" && s.pauseReason === "face", "losing the face pauses the game", `${s.state} ${s.pauseReason}`);
+check(await page.evaluate(() => (window as any).__askedBeforeTracker === true), "the camera question comes straight away (before the face tracker has finished loading)");
 check(await page.locator('[data-act="recal"]').isVisible(), "the pause menu offers \"Head not responding? Set it up again\"");
 const st = await page.evaluate(() => { const st = (window as any).__game.scene().stats; return { cam: st.cam, cal: st.cal }; });
 check(st.cam === "allowed", "stats know the camera was allowed", JSON.stringify(st));

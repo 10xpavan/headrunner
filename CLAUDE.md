@@ -84,6 +84,7 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 - Auto-pause if the face is lost or the tab is hidden, then 3-2-1 to resume.
 - Hands-free start and restart that can't trigger by accident.
 - Must work with glasses and in dim light; tell the owner how to test that.
+- Starting head controls (2027-01-01, owner found it slow): the camera question is asked first while the face tracker (~7 MB compressed) downloads at the same time; on laptops, and for players who used head controls before, the tracker is fetched in the background from the home screen; `public/_headers` keeps it cached for a week (if @mediapipe/tasks-vision is upgraded, rename the folder). In app browsers (Instagram, Facebook, etc.) a message says to open the link in Chrome/Safari.
 
 ## Music (owner's updates, 2026-12-31)
 

@@ -1,0 +1,6 @@
+# Cloudflare Pages: keep the big face-tracker files in players' browsers for a week, so return visits start quickly.
+# If @mediapipe/tasks-vision is ever upgraded, rename the folder (and WASM_PATH) so old copies aren't mixed with new code.
+/mediapipe/*
+  Cache-Control: public, max-age=604800
+/models/*
+  Cache-Control: public, max-age=604800
