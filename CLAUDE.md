@@ -99,7 +99,7 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 
 - Evolved UI (`src/game/reveal.ts`): a first visit shows only Play; missions/hangar/rank after run 1, daily/leaderboard/songs after run 2, with NEW! tags. The first mission is an easy one.
 - Pilot rank (`src/game/rank.ts`): points every run; each rank gives a reward (gems, trails, ships; boosters at rank 4).
-- Treasure drone and golden walls (rules in `World`): the drone flies in the next opening's lane and only gets closer while you stay in its lane; golden walls (about 6%) count double.
+- Treasure drone and golden walls (rules in `World`): the drone flies in the next opening's lane and only gets closer while you stay in its lane; golden walls (about 6%) count double. The owner didn't understand the drone (2027-01-01), so while it's on screen a hint says "Gold drone! Move left/right to follow it" / "Stay in its lane"; it shrinks away instead of flickering.
 - Ghost race (`src/game/ghost.ts`): share links carry `gs` (course seed) and `g` (packed moves); friends race a see-through ghost. The daily races your own best daily run. Courses depend only on the seed (`World.sd`), never on frame rate.
 - Boosters (`src/game/boosters.ts`): Turbo start / Shield / Mega magnet, one free a day, others cost gems; never in the daily challenge.
 
@@ -114,8 +114,9 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 
 ## Menus: keep it simple (owner, 2027-01-01: "be like Elon Musk, cut and remove stuff")
 
-- Crash screen: only CRASHED / NEW BEST!, the big score, best + gems gained, finished missions (if any), Play again, Menu, and a small Share. Nothing else.
-- Home screen holds everything else: head / keyboard buttons, pilot rank, missions, boosters (rank 4+), Daily, Leaderboard, Hangar, My songs, music credit, privacy note. "Turn off head controls" is a small link there.
+- Crash screen: only CRASHED / NEW BEST!, the big score, best + gems gained, finished missions (if any), Play again, a switch button ("🙂 Use head" / "⌨ Use keys instead"), Menu, and a small Share. Nothing else.
+- ⚙ Settings (top bar, always there; pauses a run first): Controls Head / Keys-touch, "Head not responding? Set it up again", sound, mashup, my songs, privacy. The owner asked for it (2027-01-01) and for switching controls at any time.
+- Home screen holds everything else: head / keyboard buttons, pilot rank, missions, boosters (rank 4+), Daily, Leaderboard, Hangar, My songs, music credit, privacy note. With head on, home offers "⌨ Use keys instead".
 - Pause: Resume, plus "Head not responding? Set it up again" when head controls are on (this replaced the unclear "Redo head setup" button).
 - Before adding anything to a screen, ask whether a new player needs it right now. If not, it goes on the home screen or nowhere.
 

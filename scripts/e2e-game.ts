@@ -645,6 +645,42 @@ async function botStep(page: Page): Promise<string> {
 }
 
 // ---- 4. Error panel works on the game page.
+// ---- Settings (⚙), switching controls any time, and the gold drone explaining itself.
+{
+  const { page, ctx, errors } = await open("/?seed=9&tutorial=0");
+  await page.click("#hud .setbtn");
+  await page.waitForTimeout(200);
+  check(await page.locator("#settings").isVisible(), "⚙ opens Settings from the home screen");
+  check((await page.locator('#settings [data-s="keys"].on').count()) === 1 && (await page.locator('#settings [data-s="head"]').isVisible()), "Settings shows Head / Keys with the current choice");
+  await page.keyboard.press("Enter");
+  check((await state(page)).state === "title", "keys don't start a run while Settings is open");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(100);
+  check(!(await page.locator("#settings").isVisible()) && (await page.locator("#hud .panel").isVisible()), "Escape closes Settings, back to the menu");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(400);
+  await page.click("#hud .setbtn");
+  await page.waitForTimeout(150);
+  check((await state(page)).state === "paused" && (await page.locator("#settings").isVisible()), "⚙ during a run pauses it first");
+  await page.click("#settings .close");
+  await page.waitForTimeout(150);
+  await page.keyboard.press("Enter"); // resume (3-2-1)
+  await page.waitForTimeout(3300);
+  await page.evaluate(() => {
+    const w = (window as any).__game.scene().world;
+    w.spawn("drone", w.lane === 1 ? -1 : 1, 14, 0).age = 0;
+  });
+  await page.waitForTimeout(300);
+  const hint = (await page.locator("#hud .prompt").textContent()) ?? "";
+  check(/Gold drone/.test(hint) && /(left|right|Stay in its lane)/.test(hint), "the gold drone shows a hint saying how to catch it", hint);
+  await page.evaluate(() => ((window as any).__game.scene().world.alive = false));
+  await page.waitForTimeout(500);
+  const sw = page.locator('[data-act="switch"]');
+  check((await sw.isVisible()) && /Use head/.test((await sw.textContent()) ?? ""), "crash screen: a button to switch to head controls");
+  check(errors.length === 0, "no browser errors (settings)", errors.join(" | "));
+  await ctx.close();
+}
+
 // ---- Saying no to the camera is a normal choice: a friendly line on the home screen, no error box, keep playing.
 {
   const ctx = await browser.newContext({ viewport: { width: 360, height: 660 }, hasTouch: true, isMobile: true }); // no camera permission

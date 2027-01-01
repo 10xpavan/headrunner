@@ -111,6 +111,18 @@ await page.evaluate(() => (window as any).__game.scene().head.onFaceBack());
 s = await g();
 check(s.state === "countdown", "face back starts a 3-2-1 countdown", s.state);
 
+step("switch to keys from the crash screen");
+await page.waitForFunction(() => (window as any).__game.scene().state === "playing", null, { timeout: 10000 });
+await page.evaluate(() => ((window as any).__game.scene().world.alive = false));
+await page.waitForFunction(() => (window as any).__game.scene().state === "dead", null, { timeout: 5000 });
+await page.waitForTimeout(300);
+const sw = page.locator('[data-act="switch"]');
+check((await sw.isVisible()) && /Use keys/.test((await sw.textContent()) ?? ""), "crash screen: with head on, a button to switch to keys");
+await sw.click();
+await page.waitForTimeout(300);
+check(await page.evaluate(() => (window as any).__game.scene().head.status === "off"), "switching to keys turns head controls off");
+check(/Use head/.test((await sw.textContent()) ?? ""), "…and the button now offers to switch back to head");
+
 check(errors.length === 0, "no browser errors", errors.join(" | "));
 await browser.close();
 console.log(failures ? `\n${failures} check(s) FAILED` : "\nAll game head checks passed");

@@ -96,6 +96,8 @@ A free browser game you play with your head, built as an experiment and to reach
 - The crash screen was overwhelming (best score, gems, settings, head setup, boosters). Rule: cut everything a player doesn't need right then.
 - Crash screen: the score (big), best and gems gained, any mission just finished, **Play again**, **Menu**, and a small Share.
 - Home screen: play buttons, pilot rank, missions, boosters, and small buttons for Daily, Leaderboard, Hangar and My songs, with the music credit and a privacy note.
+- Switch between head and keys/touch at any time: a button on the crash screen and home screen, and in ⚙ Settings (top bar: controls, set up head again, sound, mashup, my songs, privacy).
+- The gold drone explains itself with a live hint (which way to move to follow it).
 - "Redo head setup" was unclear, so it's gone. When head controls are on, the pause menu offers "Head not responding? Set it up again".
 
 ## Player stats (owner, 2027-01-01)

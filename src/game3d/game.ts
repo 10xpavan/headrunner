@@ -127,6 +127,7 @@ export class Game {
   private bestPassed = false;
   private rainbow = false;
   hangarOpen = false;
+  settingsOpen = false;
   readonly online = new Online();
   /** Anonymous run stats (see src/game3d/stats.ts). */
   readonly stats = new StatsReporter();
@@ -140,7 +141,7 @@ export class Game {
 
   /** A menu screen (hangar or leaderboard) is open over the game: game controls are ignored. */
   get overlayOpen(): boolean {
-    return this.hangarOpen || this.online.open;
+    return this.hangarOpen || this.online.open || this.settingsOpen;
   }
 
   constructor(private container: HTMLElement) {
@@ -188,6 +189,11 @@ export class Game {
 
     this.buildHud();
     addEventListener("keydown", (e: KeyboardEvent) => {
+      if (e.key === "Escape" && this.settingsOpen) {
+        e.stopImmediatePropagation();
+        this.closeSettings();
+        return;
+      }
       if (e.key === "Escape" && this.hangarOpen) {
         e.stopImmediatePropagation();
         this.closeHangar();
@@ -225,6 +231,7 @@ export class Game {
     this.head.onStatus = () => {
       this.stats.cam = this.head.camera;
       this.stats.cal = this.head.calib;
+      if (this.settingsOpen) this.renderSettings();
       this.refreshPanel();
     };
 
@@ -256,7 +263,7 @@ export class Game {
       #hud .best{position:absolute;color:#ffffffaa;font-weight:700}
       #hud .powers{position:absolute;color:#6ff7ff;font-weight:700}
       #hud .pausebtn[hidden]{display:none}
-      #hud .mute,#hud .pausebtn{position:absolute;pointer-events:auto;cursor:pointer;background:#ffffff14;color:#fff;border:1px solid #ffffff44;
+      #hud .mute,#hud .pausebtn,#hud .setbtn{position:absolute;pointer-events:auto;cursor:pointer;background:#ffffff14;color:#fff;border:1px solid #ffffff44;
         border-radius:999px;font:700 12px Orbitron,system-ui,sans-serif;padding:4px 10px}
       #hud .prompt{position:absolute;transform:translate(-50%,-100%);text-align:center;font-weight:700;color:#fff;
         background:#0a0620aa;border:1px solid #ff3fd666;border-radius:999px;padding:8px 18px;max-width:90vw;box-shadow:0 0 18px #ff3fd644}
@@ -348,6 +355,20 @@ export class Game {
         font-family:Orbitron,system-ui,sans-serif;color:#fff;background:linear-gradient(160deg,#1a0c40f2,#0a0620f2);
         border:2px solid #29c8ff;border-radius:22px;padding:18px 20px;box-shadow:0 0 30px #29c8ff66}
       #hangar[hidden]{display:none}
+      #settings{position:fixed;left:50%;top:6%;transform:translateX(-50%);width:min(460px,94vw);max-height:86vh;overflow:auto;z-index:20;
+        font-family:Orbitron,system-ui,sans-serif;color:#fff;background:linear-gradient(160deg,#1a0c40f2,#0a0620f2);
+        border:2px solid #6ff7ff;border-radius:22px;padding:18px 20px;box-shadow:0 0 30px #29c8ff66}
+      #settings[hidden]{display:none}
+      #settings .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+      #settings h2{margin:0;font-size:22px;letter-spacing:3px;color:#6ff7ff}
+      #settings h3{margin:16px 0 8px;font-size:12px;letter-spacing:2px;color:#b8f7ff}
+      #settings .row{display:flex;gap:8px;flex-wrap:wrap}
+      #settings button{cursor:pointer;font:700 13px Orbitron,system-ui,sans-serif;color:#fff;border-radius:999px;padding:9px 14px;border:2px solid #ffffff44;background:#ffffff10}
+      #settings button.on{border-color:#ff4fd8;background:linear-gradient(90deg,#ff3fa4,#a855f7)}
+      #settings .seg button{flex:1}
+      #settings p{margin:8px 0 0;font:13px system-ui,sans-serif;color:#cfe}
+      #settings p:empty{display:none}
+      #settings a{color:#9ff}
       #hangar h2{margin:0;font-size:22px;letter-spacing:3px;color:#6ff7ff}
       #hangar .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
       #hangar .gems{color:#ffe066;font-weight:700}
@@ -379,17 +400,19 @@ export class Game {
     hud.innerHTML = `<div class="score"></div><div class="coins"></div><div class="combo"></div><div class="best"></div><div class="powers"></div>
       <div class="audiobar"><button class="mute" title="Sound on/off (M)"></button>
         <button class="mashup" title="Mashup: blend into a new song every few clean walls">🎧 MASHUP OFF</button>
+        <button class="setbtn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" style="vertical-align:-3px"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
         <button class="pausebtn" title="Pause (P or Esc)" hidden>⏸</button></div>
       <div class="prompt" hidden></div><div class="count" hidden></div>
       <div class="panel" hidden><h1></h1><div class="big"></div><p></p><div class="missions"></div><div class="btns">
         <button class="primary" data-act="head">🙂 Play with your head</button>
         <button data-act="keys">⌨ Keyboard / touch</button>
         <button data-act="resume" hidden>▶ Resume</button>
+        <button data-act="switch" hidden>⌨ Use keys instead</button>
         <button data-act="menu" hidden>☰ Menu</button>
         <button data-act="recal" hidden>🙂 Head not responding? Set it up again</button>
       </div><div class="boosters" hidden></div><div class="extras" hidden><button data-x="ghost" class="hot" hidden>👻 RACE</button><button data-x="daily">📅 DAILY</button><button data-x="board">🏆 LEADERBOARD</button><button data-x="hangar">🚀 HANGAR</button><button data-x="songs" title="Play your own songs (they stay on this device)">🎵 MY SONGS</button><button data-x="share">📤 SHARE</button><small></small></div><div class="songs" hidden>
         <input type="file" accept="audio/*" multiple hidden><small></small></div>
-        <div class="fine" hidden><a data-act="headoff" hidden>Turn off head controls</a><span>🔒 Your camera stays on your device. We count anonymous game stats (no names, no video). <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></span></div></div>`;
+        <div class="fine" hidden><span>🔒 Your camera stays on your device. We count anonymous game stats (no names, no video). <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></span></div></div>`;
     document.body.appendChild(hud);
     for (const k of ["score", "coins", "combo", "best", "powers", "prompt", "panel", "mute", "pausebtn", "count"]) this.hud[k] = hud.querySelector(`.${k}`)!;
     this.hud.root = hud;
@@ -398,7 +421,8 @@ export class Game {
     this.hud.btnRecal = hud.querySelector('[data-act="recal"]')!;
     this.hud.btnResume = hud.querySelector('[data-act="resume"]')!;
     this.hud.btnMenu = hud.querySelector('[data-act="menu"]')!;
-    this.hud.btnHeadOff = hud.querySelector('[data-act="headoff"]')!;
+    this.hud.btnSwitch = hud.querySelector('[data-act="switch"]')!;
+    this.hud.setbtn = hud.querySelector(".setbtn")!;
     this.hud.fine = hud.querySelector(".panel .fine")!;
     this.hud.big = hud.querySelector(".panel .big")!;
     this.hud.btnHangar = hud.querySelector('[data-x="hangar"]')!;
@@ -425,6 +449,7 @@ export class Game {
     this.hud.songs = hud.querySelector(".songs")!;
     this.hud.mixNote = hud.querySelector(".songs small")!;
     const fileInput = hud.querySelector(".songs input") as HTMLInputElement;
+    this.hud.file = fileInput;
     this.hud.mixNote.addEventListener("click", (e) => {
       if ((e.target as HTMLElement).dataset.act !== "clearsongs") return;
       e.stopPropagation();
@@ -537,7 +562,8 @@ export class Game {
     });
     stop(this.hud.btnResume!, () => this.startCountdown());
     stop(this.hud.btnMenu!, () => this.goHome());
-    stop(this.hud.btnHeadOff!, () => this.head.stop());
+    stop(this.hud.btnSwitch!, () => this.useHead(!this.head.active));
+    stop(this.hud.setbtn!, () => this.openSettings());
     const priv = this.hud.fine!.querySelector('a[href]') as HTMLElement;
     for (const ev of ["pointerdown", "pointerup", "click"] as const) priv.addEventListener(ev, (e) => e.stopPropagation());
     this.updateMuteButton();
@@ -670,7 +696,9 @@ export class Game {
     this.hud.btnResume!.hidden = !paused;
     this.hud.btnRecal!.hidden = !(paused && this.head.status === "ready");
     this.hud.fine!.hidden = !(home && buttons);
-    this.hud.btnHeadOff!.hidden = !(home && this.head.active);
+    // Switch controls any time: home (when head is on) and the crash screen.
+    this.hud.btnSwitch!.hidden = !((home && this.head.active) || dead) || this.head.status === "loading";
+    this.hud.btnSwitch!.textContent = this.head.active ? "⌨ Use keys instead" : "🙂 Use head";
     this.updateMixButtons();
     this.updateExtras();
   }
@@ -874,6 +902,92 @@ export class Game {
     render(tab);
     el.hidden = false;
     this.hud.panel!.hidden = true;
+  }
+
+  // ---------- settings (⚙ in the top bar): controls, head setup, sound
+
+  /** Switch between head controls and keys/touch (keys and swipes always work anyway). */
+  private useHead(on: boolean): void {
+    this.audio.unlock();
+    if (on) {
+      if (this.settingsOpen) this.closeSettings(); // the camera question / setup guide needs the screen
+      void this.head.start();
+    } else this.head.stop();
+    this.refreshPanel();
+  }
+
+  private openSettings(): void {
+    this.audio.unlock();
+    if (this.state === "playing" || this.state === "countdown") this.pause("manual");
+    this.settingsOpen = true;
+    let el = document.getElementById("settings");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "settings";
+      el.setAttribute("role", "dialog");
+      for (const ev of ["pointerdown", "pointerup", "click", "keydown"]) el.addEventListener(ev, (e) => e.stopPropagation());
+      el.addEventListener("click", (e) => {
+        const b = (e.target as HTMLElement).closest("button");
+        if (!b) return;
+        b.blur();
+        const s = b.dataset.s;
+        if (b.classList.contains("close")) return this.closeSettings();
+        if (s === "head") return this.head.active ? undefined : this.useHead(true);
+        if (s === "keys") return this.head.active || this.head.status === "error" ? this.useHead(false) : undefined;
+        if (s === "setup") {
+          this.closeSettings();
+          this.setPanel("", "");
+          return this.head.startSetup();
+        }
+        if (s === "mute") this.toggleMute();
+        if (s === "mix") {
+          this.audio.setMixMode(!this.audio.mixMode);
+          this.updateMixButtons();
+        }
+        if (s === "songs") {
+          this.seen("songs");
+          (this.hud.file as HTMLInputElement).click();
+        }
+        this.renderSettings();
+      });
+      document.body.appendChild(el);
+    }
+    this.hud.panel!.hidden = true;
+    el.hidden = false;
+    this.renderSettings();
+  }
+
+  private renderSettings(): void {
+    const el = document.getElementById("settings");
+    if (!el) return;
+    const h = this.head;
+    const headOn = h.active || h.status === "loading";
+    const status =
+      h.status === "loading" ? h.message
+      : h.status === "error" ? `⚠ ${h.message}`
+      : h.status === "ready" ? "Head controls on: tilt ← → to move, nod up to jump, nod down to slide."
+      : "Using arrow keys (or swipes on a phone).";
+    const n = this.audio.music?.own.length ?? 0;
+    el.innerHTML = `<div class="top"><h2>SETTINGS</h2><button class="close">✕ Close</button></div>
+      <h3>CONTROLS</h3>
+      <div class="row seg"><button data-s="head" class="${headOn ? "on" : ""}">🙂 Head</button><button data-s="keys" class="${headOn ? "" : "on"}">⌨ Keys / touch</button></div>
+      <p>${status}</p>
+      ${h.status === "ready" ? `<div class="row" style="margin-top:8px"><button data-s="setup">🙂 Head not responding? Set it up again</button></div>` : ""}
+      <p>Arrow keys and swipes always work too, even with head controls on.</p>
+      <h3>SOUND</h3>
+      <div class="row"><button data-s="mute" class="${this.audio.muted ? "" : "on"}">${this.audio.muted ? "🔇 Sound off" : "🔊 Sound on"}</button>
+        <button data-s="mix" class="${this.audio.mixMode ? "on" : ""}">🎧 Mashup ${this.audio.mixMode ? "on" : "off"}</button>
+        <button data-s="songs">🎵 My songs${n ? ` (${n})` : ""}</button></div>
+      <p>Mashup blends into a new song every few clean walls. My songs plays music from your device (never uploaded).</p>
+      <h3>PRIVACY</h3>
+      <p>🔒 Your camera stays on your device. We count anonymous game stats (no names, no video). <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></p>`;
+  }
+
+  private closeSettings(): void {
+    this.settingsOpen = false;
+    const el = document.getElementById("settings");
+    if (el) el.hidden = true;
+    this.refreshPanel();
   }
 
   private closeHangar(): void {
@@ -1288,12 +1402,12 @@ export class Game {
         a.coin();
         break;
       case "drone":
-        this.popup(`TREASURE DRONE! +${e.gems} ◆`, "#ffd23f", 0.3);
+        this.popup(`CAUGHT THE DRONE! +${e.gems} ◆`, "#ffd23f", 0.3);
         this.sparks.burst(this.world.laneX * LANE, SHIP_Y, SHIP_Y + 0.8, -0.5, new THREE.Color(0xffd23f), REDUCED_MOTION ? 10 : 30);
         a.powerup();
         break;
       case "droneAway":
-        this.popup("The drone got away…", "#cfe8ff", 0.3);
+        this.popup("The drone got away. Follow its lane next time!", "#cfe8ff", 0.3);
         break;
       case "powerup":
         this.popup(e.kind === "shield" ? "SHIELD!" : "MAGNET!", e.kind === "shield" ? "#6ff7ff" : "#ff8a8a", 0.3);
@@ -1325,6 +1439,15 @@ export class Game {
   }
 
   /** Scenery behind the title: a few gates drifting past. */
+  /** While the treasure drone is on screen, say what it is and which way to go to catch it. */
+  private droneHint(): string {
+    const d = this.world.drone;
+    if (!d) return "";
+    const me = Math.round(this.world.laneX);
+    if (d.lane === me) return "🎁 Gold drone! Stay in its lane to catch it ✔";
+    return d.lane < me ? "🎁 Gold drone! ← Move left to follow it and catch it" : "🎁 Gold drone! Follow it and catch it: move right →";
+  }
+
   private titleWorld(): World {
     const w = new World({ seed: 1, autoSpawn: false });
     w.spawnGate(1, "gap", 14);
@@ -1500,7 +1623,7 @@ export class Game {
       obj.rotation.y = t * 1.5;
     }
     if (o.kind === "drone") {
-      // Glide smoothly between lanes, bob and spin; flicker a little in its last second before it escapes.
+      // Glide smoothly between lanes, bob and spin; in its last second it shrinks away (no flashing).
       const prev = obj.userData.x ?? x;
       const nx = prev + (x - prev) * 0.12;
       obj.userData.x = nx;
@@ -1509,7 +1632,7 @@ export class Game {
       obj.rotation.z = Math.sin(t * 3) * 0.2;
       obj.getObjectByName("core")!.rotation.y = t * 4;
       obj.getObjectByName("ring")!.rotation.x = t * 2.5;
-      obj.visible = left > 1 || Math.floor(t * 8) % 2 === 0;
+      obj.scale.setScalar(left > 1 ? 1 : Math.max(0.3, left));
     }
   }
 
@@ -1582,7 +1705,7 @@ export class Game {
     if (playing && w.shield) powers.push("SHIELD");
     if (playing && w.magnetLeft > 0) powers.push(`MAGNET ${Math.ceil(w.magnetLeft)}`);
     this.hud.powers!.textContent = powers.join("  ");
-    const prompt = this.state === "playing" && this.tutorial ? this.tutorial.text(this.controls.lastSource as InputSource) : "";
+    const prompt = this.state === "playing" && this.tutorial ? this.tutorial.text(this.controls.lastSource as InputSource) : this.state === "playing" ? this.droneHint() : "";
     this.hud.prompt!.hidden = !prompt;
     if (this.hud.prompt!.textContent !== prompt) this.hud.prompt!.textContent = prompt;
   }
