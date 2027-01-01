@@ -13,6 +13,56 @@ export interface FaceSample {
   eyeAY: number;
   eyeBX: number;
   eyeBY: number;
+  /** Optional steadier head tilt in degrees (from whole-eye centres), same sign as the eye-corner angle. */
+  roll?: number;
+}
+
+// ---- Smoothing for dim light (owner, 2027-01-01: tilts were poor in dim places). A "One Euro" filter: strong
+// smoothing while still (calms the grainy-picture jitter), almost none during a quick move (no added delay).
+export class OneEuro {
+  private x: number | null = null;
+  private dx = 0;
+  private t = 0;
+  constructor(private minCutoff: number, private beta: number, private dCutoff = 1) {}
+  private static alpha(cutoff: number, dt: number): number {
+    const tau = 1 / (2 * Math.PI * cutoff);
+    return 1 / (1 + tau / dt);
+  }
+  filter(v: number, tMs: number): number {
+    if (this.x === null) {
+      this.x = v;
+      this.t = tMs;
+      return v;
+    }
+    const dt = Math.max(1e-3, (tMs - this.t) / 1000);
+    this.t = tMs;
+    const d = (v - this.x) / dt;
+    this.dx += OneEuro.alpha(this.dCutoff, dt) * (d - this.dx);
+    const cutoff = this.minCutoff + this.beta * Math.abs(this.dx);
+    this.x += OneEuro.alpha(cutoff, dt) * (v - this.x);
+    return this.x;
+  }
+  reset(): void {
+    this.x = null;
+    this.dx = 0;
+  }
+}
+
+/** Smooths every point of a face sample (positions in screen units, tilt in degrees). */
+export class SampleSmoother {
+  private pos = Array.from({ length: 6 }, () => new OneEuro(1.2, 20));
+  private roll = new OneEuro(1.2, 0.05);
+  smooth(s: FaceSample): FaceSample {
+    const k = ["noseX", "noseY", "eyeAX", "eyeAY", "eyeBX", "eyeBY"] as const;
+    const out = { ...s };
+    k.forEach((key, i) => (out[key] = this.pos[i]!.filter(s[key], s.t)));
+    if (s.roll !== undefined) out.roll = this.roll.filter(s.roll, s.t);
+    return out;
+  }
+  reset(): void {
+    this.pos.forEach((f) => f.reset());
+    this.roll.reset();
+  }
 }
 
 export interface GestureSettings {
@@ -106,7 +156,7 @@ function features(s: FaceSample): Features {
   const ry = leftEyeFirst ? s.eyeBY : s.eyeAY;
   const eye = Math.hypot(rx - lx, ry - ly) || 1e-6;
   // Head tilted to the player's left drops the screen-left eye, so the angle goes negative.
-  const tilt = (Math.atan2(ry - ly, rx - lx) * 180) / Math.PI;
+  const tilt = s.roll ?? (Math.atan2(ry - ly, rx - lx) * 180) / Math.PI;
   const ux = (rx - lx) / eye;
   const uy = (ry - ly) / eye;
   const nod = ((s.noseX - (lx + rx) / 2) * -uy + (s.noseY - (ly + ry) / 2) * ux) / eye;

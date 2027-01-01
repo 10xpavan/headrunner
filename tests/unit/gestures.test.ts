@@ -326,3 +326,40 @@ test("the tilt trigger is fitted to how far each player naturally tilts", () => 
   expect(tunedSensitivity(30, 30, 1.4)).toBe(1.4);
   expect(tunedSensitivity(0, 20, 1.2)).toBe(1.2);
 });
+
+import { OneEuro, SampleSmoother } from "../../src/head/gestures";
+
+test("dim-light smoothing calms jitter at rest but keeps up with a real tilt", () => {
+  const f = new OneEuro(1.2, 0.05);
+  // Grainy picture: tilt readings jumping ±2° around 0 at 30 frames a second.
+  let rng = 1;
+  const noise = () => ((rng = (rng * 16807) % 2147483647) / 2147483647 - 0.5) * 4;
+  const raw: number[] = [], out: number[] = [];
+  for (let i = 0; i < 90; i++) {
+    const n = noise();
+    const v = f.filter(n, i * 33);
+    if (i > 10) (raw.push(n), out.push(v));
+  }
+  const sd = (a: number[]) => Math.sqrt(a.reduce((s, x) => s + x * x, 0) / a.length);
+  expect(sd(out)).toBeLessThan(sd(raw) * 0.5); // the wobble is at least halved
+  // A real 20° tilt made in 200 ms: the smoothed value passes 13° within about 100 ms of the raw one.
+  let rawAt = -1, smoothAt = -1;
+  for (let i = 0; i < 30; i++) {
+    const t = (90 + i) * 33;
+    const raw = Math.min(20, (i * 33 / 200) * 20);
+    const v = f.filter(raw, t);
+    if (rawAt < 0 && raw > 13) rawAt = t;
+    if (smoothAt < 0 && v > 13) smoothAt = t;
+  }
+  expect(smoothAt).toBeGreaterThan(0);
+  expect(smoothAt - rawAt).toBeLessThanOrEqual(100);
+});
+
+test("the smoother keeps every point of a face sample, including the steadier tilt", () => {
+  const sm = new SampleSmoother();
+  const s = { t: 0, noseX: 0.5, noseY: 0.4, eyeAX: 0.45, eyeAY: 0.3, eyeBX: 0.55, eyeBY: 0.3, roll: 3 };
+  expect(sm.smooth(s)).toEqual(s); // the first sample passes through
+  const next = sm.smooth({ ...s, t: 33, roll: 5 });
+  expect(next.roll).toBeGreaterThan(3);
+  expect(next.roll).toBeLessThan(5);
+});

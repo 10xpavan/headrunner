@@ -102,3 +102,11 @@ test("the coach card says which way, with the controls being used", () => {
   expect(tut.coach("head").how).toBe(`Tilt your head ${dir}`);
   expect(tut.coach("touch")).toMatchObject({ step: 1, total: 3 });
 });
+
+test("head players are taught head moves, with a face acting them out", () => {
+  const { w, tut } = newTut();
+  const c = tut.coach("head");
+  expect(c.icon).toBe("🙂");
+  expect(c.move).toBe(tut.openLane > w.lane ? "right" : "left");
+  expect(c.how).toMatch(/^Tilt your head (left|right)$/);
+});

@@ -2,7 +2,7 @@
 // Video never leaves the browser.
 
 import { FaceLandmarker, FilesetResolver, type NormalizedLandmark } from "@mediapipe/tasks-vision";
-import type { FaceSample } from "./gestures";
+import { SampleSmoother, type FaceSample } from "./gestures";
 import { reportError } from "../ui/errors";
 
 const WASM_PATH = `${import.meta.env.BASE_URL}mediapipe`;
@@ -12,6 +12,11 @@ const MODEL_PATH = `${import.meta.env.BASE_URL}models/face_landmarker.task`;
 const NOSE_TIP = 1;
 const EYE_OUTER_1 = 33;
 const EYE_OUTER_2 = 263;
+// Whole-eye points (corners and lids) for a steadier tilt: averaging 4 points per eye halves the jitter.
+const EYE_1 = [33, 133, 159, 145];
+const EYE_2 = [263, 362, 386, 374];
+// Dim light: below this picture brightness (0-255) the tracker sees a brightened copy and smooths the points.
+const DIM = 70;
 
 export interface FrameInfo {
   sample: FaceSample | null; // null when no face
@@ -111,9 +116,10 @@ export class HeadTracker {
         baseOptions: { modelAssetPath: MODEL_PATH, delegate },
         runningMode: "VIDEO",
         numFaces: 1,
-        minFaceDetectionConfidence: 0.5,
-        minFacePresenceConfidence: 0.5,
-        minTrackingConfidence: 0.5,
+        // A little lower than the defaults so a face in poor light isn't dropped (and the game paused).
+        minFaceDetectionConfidence: 0.4,
+        minFacePresenceConfidence: 0.4,
+        minTrackingConfidence: 0.4,
         outputFaceBlendshapes: false,
         outputFacialTransformationMatrixes: false,
       });
@@ -193,6 +199,42 @@ export class HeadTracker {
     else requestAnimationFrame(() => this.tick());
   }
 
+  private smoother = new SampleSmoother();
+  /** Average brightness of the camera picture (0-255), measured about twice a second; -1 until known. */
+  brightness = -1;
+  private lumaCanvas: HTMLCanvasElement | null = null;
+  private boostCanvas: HTMLCanvasElement | null = null;
+  private frameN = 0;
+
+  /** The picture the face tracker sees: the video, or a brightened copy when it's dark (the preview is untouched). */
+  private input(v: HTMLVideoElement): HTMLVideoElement | HTMLCanvasElement {
+    if (this.frameN++ % 15 === 0) this.measure(v);
+    if (this.brightness < 0 || this.brightness >= DIM || !v.videoWidth) return v;
+    const c = (this.boostCanvas ??= document.createElement("canvas"));
+    if (c.width !== v.videoWidth || c.height !== v.videoHeight) {
+      c.width = v.videoWidth;
+      c.height = v.videoHeight;
+    }
+    const x = c.getContext("2d");
+    if (!x || typeof x.filter !== "string") return v; // browser can't filter: use the plain picture
+    const gain = Math.min(3, Math.max(1.3, 110 / Math.max(this.brightness, 10)));
+    x.filter = `brightness(${gain.toFixed(2)}) contrast(1.15)`;
+    x.drawImage(v, 0, 0);
+    return c;
+  }
+
+  private measure(v: HTMLVideoElement): void {
+    if (!v.videoWidth) return;
+    const c = (this.lumaCanvas ??= Object.assign(document.createElement("canvas"), { width: 32, height: 24 }));
+    const x = c.getContext("2d", { willReadFrequently: true });
+    if (!x) return;
+    x.drawImage(v, 0, 0, 32, 24);
+    const d = x.getImageData(0, 0, 32, 24).data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]!;
+    this.brightness = sum / (d.length / 4);
+  }
+
   private tick(): void {
     try {
       const v = this.video;
@@ -202,7 +244,7 @@ export class HeadTracker {
         // MediaPipe needs timestamps that always go up.
         const now = Math.max(performance.now(), this.lastTimestamp + 1);
         this.lastTimestamp = now;
-        const res = this.landmarker.detectForVideo(v, now);
+        const res = this.landmarker.detectForVideo(this.input(v), now);
         const inferenceMs = performance.now() - now;
         this.checkSpeed(inferenceMs);
         const lm = res.faceLandmarks[0] ?? null;
@@ -214,6 +256,13 @@ export class HeadTracker {
           // Mirror x so "left" means the player's left, like looking in a mirror.
           // Scale y by the frame's shape so angles and distances are true (x and y in the same units).
           const r = v.videoWidth > 0 ? v.videoHeight / v.videoWidth : 0.75;
+          const centre = (ids: number[]) => ({
+            x: 1 - ids.reduce((s, i) => s + lm[i]!.x, 0) / ids.length,
+            y: (ids.reduce((s, i) => s + lm[i]!.y, 0) / ids.length) * r,
+          });
+          const c1 = centre(EYE_1);
+          const c2 = centre(EYE_2);
+          const [l, rt] = c1.x <= c2.x ? [c1, c2] : [c2, c1];
           sample = {
             t: now,
             noseX: 1 - n.x,
@@ -222,8 +271,11 @@ export class HeadTracker {
             eyeAY: a.y * r,
             eyeBX: 1 - b.x,
             eyeBY: b.y * r,
+            roll: (Math.atan2(rt.y - l.y, rt.x - l.x) * 180) / Math.PI,
           };
-        }
+          if (this.brightness < DIM) sample = this.smoother.smooth(sample);
+          else this.smoother.reset();
+        } else this.smoother.reset();
         this.onFrame({ sample, landmarks: lm, inferenceMs });
       }
     } catch (e) {

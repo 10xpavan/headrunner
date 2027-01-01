@@ -14,6 +14,8 @@ export interface Coach {
   total: number;
   waiting: boolean; // the wall is waiting for this move
   mood: "teach" | "good" | "retry" | "done";
+  /** The move being taught (so head players see a face acting it out). */
+  move: "left" | "right" | "jump" | "slide" | null;
 }
 
 interface Step {
@@ -91,7 +93,7 @@ export class Tutorial {
   coach(src: InputSource): Coach {
     const s = STEPS[Math.min(this.index, STEPS.length - 1)]!;
     const step = Math.min(this.index + 1, MOVE_STEPS);
-    const base = { step, total: MOVE_STEPS, waiting: this.waiting };
+    const base = { step, total: MOVE_STEPS, waiting: this.waiting, move: null };
     if (this.phase === "praise") return { ...base, icon: "✔", title: this.message, how: "", mood: "good" };
     if (this.phase === "retry") return { ...base, icon: "↺", title: "Almost!", how: "Let's try that one again.", mood: "retry" };
     if (this.phase === "done") return { ...base, icon: "🚀", title: "You're ready!", how: "Fly through the gaps. Don't hit the walls.", mood: "done" };
@@ -99,13 +101,13 @@ export class Tutorial {
     const lr = right ? "right" : "left";
     switch (s.id) {
       case "lane":
-        return { ...base, mood: "teach", icon: right ? "→" : "←", title: `MOVE ${lr.toUpperCase()}`,
+        return { ...base, mood: "teach", move: lr, icon: src === "head" ? "🙂" : right ? "→" : "←", title: `MOVE ${lr.toUpperCase()}`,
           how: src === "head" ? `Tilt your head ${lr}` : src === "touch" ? `Swipe ${lr}` : `Press ${right ? "→" : "←"}` };
       case "jump":
-        return { ...base, mood: "teach", icon: "↑", title: "JUMP",
+        return { ...base, mood: "teach", move: "jump", icon: src === "head" ? "🙂" : "↑", title: "JUMP",
           how: src === "head" ? "Nod your head up" : src === "touch" ? "Swipe up" : "Press ↑" };
       case "slide":
-        return { ...base, mood: "teach", icon: "↓", title: "SLIDE",
+        return { ...base, mood: "teach", move: "slide", icon: src === "head" ? "🙂" : "↓", title: "SLIDE",
           how: src === "head" ? "Nod your head down" : src === "touch" ? "Swipe down" : "Press ↓" };
       default:
         return { ...base, mood: "teach", icon: "◆", title: "GRAB THE GEMS", how: "Gems unlock new ships and trails" };

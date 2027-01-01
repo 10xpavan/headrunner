@@ -284,7 +284,15 @@ export class Game {
       #hud .coach.wait{border-color:#ff4fd8;box-shadow:0 0 30px #ff3fd688;animation:coachpulse 1.4s ease-in-out infinite}
       #hud .coach.wait .hw{color:#fff;font-weight:800}
       @keyframes coachpulse{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.05)}}
-      @media (prefers-reduced-motion:reduce){#hud .coach.wait{animation:none}}
+      #hud .coach .ic.act-left{display:inline-block;animation:actL 1.6s ease-in-out infinite}
+      #hud .coach .ic.act-right{display:inline-block;animation:actR 1.6s ease-in-out infinite}
+      #hud .coach .ic.act-jump{display:inline-block;animation:actU 1.2s ease-in-out infinite}
+      #hud .coach .ic.act-slide{display:inline-block;animation:actD 1.2s ease-in-out infinite}
+      @keyframes actL{0%,60%,100%{transform:rotate(0)}25%,40%{transform:rotate(-25deg)}}
+      @keyframes actR{0%,60%,100%{transform:rotate(0)}25%,40%{transform:rotate(25deg)}}
+      @keyframes actU{0%,50%,100%{transform:translateY(0)}20%{transform:translateY(-10px) rotateX(25deg)}}
+      @keyframes actD{0%,50%,100%{transform:translateY(0)}20%{transform:translateY(10px) rotateX(-25deg)}}
+      @media (prefers-reduced-motion:reduce){#hud .coach.wait,#hud .coach .ic[class*="act-"]{animation:none}}
       #hud.tut .score,#hud.tut .coins,#hud.tut .combo,#hud.tut .best,#hud.tut .powers{visibility:hidden}
       #hud .panel{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);text-align:center;
         background:linear-gradient(160deg,#1a0c40e6,#0a0620e6);border:2px solid #ff3fd6;border-radius:22px;padding:22px 30px;
@@ -1474,6 +1482,7 @@ export class Game {
     el.hidden = !c;
     if (!c) return;
     el.className = `coach ${c.mood}${c.waiting ? " wait" : ""}`;
+    (el.querySelector(".ic") as HTMLElement).className = `ic${c.icon === "🙂" && c.move ? ` act-${c.move}` : ""}`;
     (el.querySelector(".ic") as HTMLElement).textContent = c.icon;
     (el.querySelector(".tt") as HTMLElement).textContent = c.title;
     (el.querySelector(".hw") as HTMLElement).textContent = c.waiting && c.how ? `${c.how} now!` : c.how;
@@ -1748,7 +1757,9 @@ export class Game {
     this.hud.powers!.textContent = powers.join("  ");
     const tut = this.state === "playing" && this.tutorial;
     this.hud.root!.classList.toggle("tut", !!tut);
-    this.renderCoach(tut ? this.tutorial!.coach(this.controls.lastSource as InputSource) : null);
+    // With head controls on, always teach the head moves (even if the run was started with a key or a tap).
+    const src: InputSource = this.head.status === "ready" ? "head" : (this.controls.lastSource as InputSource);
+    this.renderCoach(tut ? this.tutorial!.coach(src) : null);
     const prompt = this.state === "playing" && !this.tutorial ? this.droneHint() : "";
     this.hud.prompt!.hidden = !prompt;
     if (this.hud.prompt!.textContent !== prompt) this.hud.prompt!.textContent = prompt;

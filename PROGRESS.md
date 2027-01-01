@@ -16,6 +16,7 @@ All 5 done and pushed on 2026-12-31. ✅ LIVE on 2027-01-01 (now https://usehead
 2027-01-01 (later still): a friend's phone refused the camera and saw a red error box telling them to "paste to Claude". Fixed: refusing the camera (or no/busy camera) shows a friendly line on the home screen with how to allow it, no error box; the error box wording never mentions Claude (a test checks the page). The owner chose to keep the GitHub repo public as is.
 Then: head controls start faster (camera asked first, tracker prefetched and cached), ⚙ Settings, switch head/keys any time (crash screen, home, settings), gold drone hint.
 Then (phones + tutorial): stats showed phone runs avg 11 s vs 81 s on laptops (16 runs). Head tilt now fits each player's natural tilt in the setup practice, phones start more sensitive; new tutorial with a coach card that waits for each move; setup guide restyled.
+Then: tutorial teaches head moves when head is on (it showed arrows before); dim light: steadier tilt, brightened picture for the tracker, smoothing.
 NEXT: the owner tries the live game on a laptop and a real phone (swipe and head), signs in once to /stats on each of their devices (so their runs are left out), and reports back. Later, on request, "review the stats".
 
 ## Current state (updated 2027-01-01)

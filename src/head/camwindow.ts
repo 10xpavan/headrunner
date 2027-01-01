@@ -48,7 +48,7 @@ export class CamWindow {
         <div class="cw-arrow cw-jump" data-g="jump">${ARROW.jump}</div>
         <div class="cw-arrow cw-slide" data-g="slide">${ARROW.slide}</div>
         <div class="cw-warn" hidden>Can't see your face</div>
-        <div class="cw-dim" hidden>Bit dark: light your face</div>
+        <div class="cw-dim" hidden>Bit dark: face a lamp or window</div>
       </div>
       <div class="cw-buttons">
         <button type="button" class="cw-recentre" title="Recentre: sit still and tap">⟲</button>
