@@ -645,6 +645,23 @@ async function botStep(page: Page): Promise<string> {
 }
 
 // ---- 4. Error panel works on the game page.
+// ---- Saying no to the camera is a normal choice: a friendly line on the home screen, no error box, keep playing.
+{
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 660 }, hasTouch: true, isMobile: true }); // no camera permission
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/?tutorial=0&head=0`);
+  await page.waitForFunction(() => (window as any).__game?.scene()?.world, null, { timeout: 15000 });
+  await page.tap('[data-act="head"]');
+  await page.waitForFunction(() => (window as any).__game.scene().head.status === "error", null, { timeout: 30000 });
+  await page.waitForFunction(() => /camera/i.test(document.querySelector("#hud .panel p")?.textContent ?? ""), null, { timeout: 5000 }).catch(() => {});
+  const text = (await page.locator("#hud .panel p").textContent()) ?? "";
+  await page.screenshot({ path: `${SHOTS}/camera-denied-phone.png` });
+  check(!(await page.locator("#error-panel").isVisible()), "camera refused: no error box");
+  check(/camera/i.test(text) && /swipes/.test(text) && /Play with your head/.test(text), "camera refused or missing: a friendly phone message says what to do, or to swipe", text);
+  check(!/claude/i.test(await page.content()), "the page never mentions Claude");
+  check((await page.locator('[data-act="head"]').isVisible()) && (await page.locator('[data-act="keys"]').isVisible()), "camera refused: can try again or play with touch");
+  await ctx.close();
+}
 {
   const ctx = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
   const page = await ctx.newPage();

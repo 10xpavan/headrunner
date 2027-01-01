@@ -146,9 +146,11 @@ export class HeadControl {
     } catch (e) {
       const name = (e as { name?: string })?.name ?? "";
       this.camera = name === "NotAllowedError" || name === "SecurityError" ? "denied" : "failed";
-      const msg = this.tracker.ready ? explainCameraError(e) : "The face tracker failed to load. Check your internet connection and reload.";
+      const msg = this.tracker.ready ? explainCameraError(e, "Play with your head") : "Head controls couldn't load. Check your internet connection and reload the page, or play with keys or swipes.";
       this.setStatus("error", msg);
-      reportError(e, msg);
+      const expected = ["NotAllowedError", "SecurityError", "NotFoundError", "NotSupportedError", "OverconstrainedError", "NotReadableError", "AbortError"];
+      if (this.tracker.ready && expected.includes(name)) console.warn(msg, name); // shown on the home screen, kept in the report log
+      else reportError(e, msg);
       return;
     }
     localStorage.setItem(STORE_USE_HEAD, "1");

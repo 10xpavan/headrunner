@@ -19,22 +19,25 @@ export interface FrameInfo {
   inferenceMs: number;
 }
 
-/** A plain-English explanation for camera errors. */
-export function explainCameraError(e: unknown): string {
+/** A plain-English explanation for camera errors. `retry` names the button to press again. */
+export function explainCameraError(e: unknown, retry = "Start camera", phone = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches): string {
   const name = (e as { name?: string })?.name ?? "";
+  const again = `then press ${retry} again.`;
   switch (name) {
     case "NotAllowedError":
     case "SecurityError":
-      return "The camera was blocked. Click the camera icon in the address bar (or the padlock), choose Allow, then press Start camera again.";
+      return phone
+        ? `The camera is off. To use your head: tap the icon left of the web address, then Permissions (or Site settings) → Camera → Allow, ${again} Or just play with swipes.`
+        : `The camera is off. To use your head: click the camera icon (or padlock) in the address bar, choose Allow, ${again} Or just play with the arrow keys.`;
     case "NotFoundError":
     case "NotSupportedError":
     case "OverconstrainedError":
-      return "No camera was found. Plug in or switch on a webcam, then press Start camera again.";
+      return `No camera was found. Switch on or plug in a camera, ${again} You can also play with ${phone ? "swipes" : "the arrow keys"}.`;
     case "NotReadableError":
     case "AbortError":
-      return "The camera is busy. Close other apps or tabs using it (Zoom, Meet, Teams, another game tab), then press Start camera again.";
+      return `The camera is busy in another app or tab (like a video call). Close it, ${again}`;
     default:
-      return `The camera could not start (${name || "unknown reason"}). Check that a webcam is connected and no other app is using it, then press Start camera again.`;
+      return `The camera couldn't start. Check no other app is using it, ${again}`;
   }
 }
 

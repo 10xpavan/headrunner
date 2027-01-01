@@ -1,4 +1,5 @@
-// Shows every error on screen with a "Copy error report" button, so a non-coder can paste it to Claude.
+// Shows every error on screen with a "Copy error report" button (player-friendly wording; the report can be sent
+// to whoever shared the game).
 // Also keeps the last log lines so reports carry context.
 
 type Extra = () => Record<string, unknown>;
@@ -81,7 +82,7 @@ async function copyText(text: string): Promise<boolean> {
 export function makeCopyButton(btn: HTMLButtonElement, label = btn.textContent ?? "Copy error report"): void {
   btn.addEventListener("click", async () => {
     const ok = await copyText(buildReport());
-    btn.textContent = ok ? "Copied! Paste it to Claude" : "Copy failed: select the text below";
+    btn.textContent = ok ? "Copied!" : "Copy failed: select the text below";
     if (!ok && listEl) listEl.textContent = buildReport();
     setTimeout(() => (btn.textContent = label), 2500);
   });
@@ -94,8 +95,8 @@ function ensurePanel(): void {
   panel.setAttribute("role", "alert");
   panel.innerHTML = `
     <div class="ep-head">
-      <strong>Something went wrong</strong>
-      <span class="ep-sub">Press the button and paste the report to Claude.</span>
+      <strong>Oops, something went wrong</strong>
+      <span class="ep-sub">Reloading the page usually fixes it. If it keeps happening, copy the report and send it to whoever shared the game with you.</span>
     </div>
     <pre class="ep-list"></pre>
     <div class="ep-buttons">
