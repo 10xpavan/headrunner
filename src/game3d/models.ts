@@ -87,7 +87,7 @@ export function makeTrack(length: number): Track {
     const t = grid.clone();
     t.needsUpdate = true;
     t.repeat.set(rx, ry);
-    const m = new THREE.MeshLambertMaterial({ side, emissiveMap: t, emissiveIntensity: 1.1 });
+    const m = new THREE.MeshLambertMaterial({ side, emissiveMap: t, emissiveIntensity: 0.85 });
     recolors.push((z) => {
       m.color.setHex(z.panel);
       m.emissive.setHex(accent === "a" ? z.accentA : z.accentB);
@@ -324,7 +324,7 @@ export function setGateGlow(g: GateModel, glow: number, combo = 0): void {
   bottom.position.set(x, y0, z);
   bottom.visible = y0 > 0.01;
   // Colours brighter than white are what the bloom turns into glow.
-  g.barMat.color.copy(g.color).multiplyScalar(1.3).lerp(new THREE.Color(3, 3, 3), glow * 0.5);
+  g.barMat.color.copy(g.color).multiplyScalar(1.3).lerp(new THREE.Color(2, 2, 2), glow * 0.3);
   const size = 1.3 + glow * Math.min(combo, 20) * 0.07;
   g.halo.scale.set(w * size * 1.7, (y1 - y0) * size + 0.8, 1);
   g.halo.position.set(x, (y0 + y1) / 2, z + 0.02);

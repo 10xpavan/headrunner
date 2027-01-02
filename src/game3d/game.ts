@@ -150,7 +150,7 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.toneMappingExposure = 1.0;
     container.appendChild(this.renderer.domElement);
 
     this.scene.background = new THREE.Color(0x000000);
@@ -166,7 +166,7 @@ export class Game {
     // Glow: bright neon (colours above white) blooms softly.
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.85, 0.55, 0.82);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.45, 0.9) // soft: strong glow tired the owner's eyes on long runs;
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     // Phones start without the glow: it's the most costly effect, and the face tracker needs the power too.
@@ -1423,10 +1423,11 @@ export class Game {
         }
         const color = e.how === "jump" ? MOVE_COLOR.high : e.how === "slide" ? MOVE_COLOR.low : MOVE_COLOR.gap;
         const hex = `#${color.toString(16).padStart(6, "0")}`;
-        this.edgeGlow = Math.min(0.9, 0.5 + e.combo * 0.025);
+        // Gentle: at top speed this comes every second, so it must stay easy on the eyes.
+        this.edgeGlow = Math.min(0.35, 0.22 + e.combo * 0.01);
         // Painted once per pass (bigger with combos); each frame only fades its opacity, which is cheap.
         const inner = Math.max(30, 62 - Math.min(e.combo, 20));
-        this.hud.glow!.style.background = `radial-gradient(ellipse at center, transparent ${inner}%, ${hex}88 88%, ${hex} 100%)`;
+        this.hud.glow!.style.background = `radial-gradient(ellipse at center, transparent ${inner}%, ${hex}55 88%, ${hex}aa 100%)`;
         a.pass(e.combo);
         if (e.combo >= 5 && e.combo % 5 === 0) this.popup(`COMBO ${e.combo}!  x${this.world.multiplier}`, "#6ff7ff", 0.25);
         break;

@@ -5,6 +5,7 @@
 Done on 2027-01-02 (committed and pushed; tests pass):
 1. Sharing: the link preview picture is now public/og.jpg (111 KB, was a 316 KB PNG; WhatsApp often drops previews over 300 KB), with og:url, og:site_name and og:image:type tags. The preview bots can fetch the page and picture. Still for the owner: send the live link to themselves on WhatsApp and Instagram and check the preview. Note Instagram Stories take only the picture (the score card shows the site address).
 2. Stats: switching to another app/tab mid-run no longer counts as leaving. While hidden, what would be sent is kept in localStorage (`nodrunner.hiddenstats`) and dropped on return; sent on pagehide, or on the next visit if the phone closed the page while hidden.
+3. Softer glow (owner: the neon glow strained their eyes by 13,000 points): bloom 0.85→0.5, edge flash per pass max 90%→35%, gate flare and tunnel lines dimmer, exposure 1.1→1.0.
 Needs doing: `bun run deploy` then `bun run smoke-live` (the owner must allow the deploy).
 Waiting on the owner (ask, don't assume):
 - They will try on their phone: redo the head setup (⚙ → "Head not responding? Set it up again") so it learns their tilt, and play in dim light. Ask how tilting feels.

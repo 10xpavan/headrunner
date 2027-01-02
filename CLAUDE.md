@@ -33,6 +33,7 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 ## Tech choices
 
 - TypeScript, Vite (dev server and build), Three.js (3D game, with its bloom post-processing add-on), Bun (package manager, scripts, tests). Font: Orbitron (OFL) from @fontsource.
+- Glow kept soft (owner, 2027-01-02: strong glow strained their eyes by 13,000 points): bloom strength 0.5, screen-edge flash on each pass at most 35%, no white-hot gate flare. Don't raise these.
 - Look (owner's latest update, 2026-12-31): **colourful, polished "real game" theme**, not minimal. Chosen theme: neon hyperspace racer. A sleek ship flies through a neon-grid tunnel; glowing gradient gate panels; gold gems; bloom glow; upbeat electronic music. Cubes and pixel art are dropped. Never use assets, characters or names from existing games.
 - The camera follows the player's lane smoothly (the view moves left and right with them).
 - Graphics quality adapts by itself: glow (bloom) turns off, then resolution drops, if the frame rate is low. Phones (coarse pointer) start at medium (no glow) since 2027-01-01, as phones averaged ~30 fps vs ~59 on laptops. `?quality=high|medium|low` forces a level.
