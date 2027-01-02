@@ -1,10 +1,11 @@
 # Progress
 
-## NEXT UP (updated 2027-01-01 evening). When the owner says "start the work", continue from here.
+## NEXT UP (updated 2027-01-02). When the owner says "start the work", continue from here.
 
-Agreed with the owner for 2027-01-02 ("the rest"):
-1. Check sharing in WhatsApp and Instagram: the link preview picture (public/og.png) and the "beat my score" link look right when sent in those apps. Note Instagram opens links in its own browser (head controls can't work there; the game already says so).
-2. Small stats fix: switching to another app mid-run and coming back is counted as "left mid-run" (src/game3d/stats.ts `leave()` on visibilitychange). Send the mid-run record only on pagehide, or mark it when the player comes back.
+Done on 2027-01-02 (committed and pushed; tests pass):
+1. Sharing: the link preview picture is now public/og.jpg (111 KB, was a 316 KB PNG; WhatsApp often drops previews over 300 KB), with og:url, og:site_name and og:image:type tags. The preview bots can fetch the page and picture. Still for the owner: send the live link to themselves on WhatsApp and Instagram and check the preview. Note Instagram Stories take only the picture (the score card shows the site address).
+2. Stats: switching to another app/tab mid-run no longer counts as leaving. While hidden, what would be sent is kept in localStorage (`nodrunner.hiddenstats`) and dropped on return; sent on pagehide, or on the next visit if the phone closed the page while hidden.
+Needs doing: `bun run deploy` then `bun run smoke-live` (the owner must allow the deploy).
 Waiting on the owner (ask, don't assume):
 - They will try on their phone: redo the head setup (⚙ → "Head not responding? Set it up again") so it learns their tilt, and play in dim light. Ask how tilting feels.
 - They should sign in once to https://usehead.pages.dev/stats on each of their devices (so their runs are left out). The password was given in chat (Cloudflare secret; never commit it).
