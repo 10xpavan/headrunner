@@ -1,4 +1,4 @@
-// Makes public/og.png, the link-preview picture (1200x630), from a real moment of gameplay.
+// Makes public/og.jpg, the link-preview picture (1200x630), from a real moment of gameplay.
 // Needs the dev server running (bun run dev). Run: bun scripts/make-og.ts
 import { chromium } from "playwright";
 
@@ -26,6 +26,7 @@ await p.evaluate(async () => {
   await document.fonts.ready;
 });
 await p.waitForTimeout(300);
-await p.screenshot({ path: "public/og.png" });
+// JPEG keeps it well under the 300 KB WhatsApp allows for a large preview.
+await p.screenshot({ path: "public/og.jpg", type: "jpeg", quality: 85 });
 await b.close();
-console.log("wrote public/og.png");
+console.log("wrote public/og.jpg");

@@ -226,3 +226,38 @@ test("the reporter adds tracking numbers to head runs only", async () => {
   expect(b.tfps).toBeUndefined();
   expect(b.ctl).toBe("keys");
 });
+
+test("switching to another app mid-run is not leaving; closing the page while away is sent next visit", async () => {
+  const g = globalThis as any;
+  const store = new Map<string, string>();
+  const had = g.localStorage;
+  g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) };
+  try {
+    const { StatsReporter, STORE_HIDDEN } = await import("../../src/game3d/stats");
+    const sent: string[] = [];
+    const r = new StatsReporter((b) => sent.push(b), true);
+    r.runStarted("keys", false);
+    r.progress(10, 50, "keys");
+    r.hidden(); // switched app
+    r.shown(); // came back
+    expect(sent.length).toBe(0);
+    expect(store.has(STORE_HIDDEN)).toBe(false);
+    r.runEnded("jump", 20, 120, "keys");
+    r.leave();
+    expect(sent.map((x) => JSON.parse(x))).toEqual([expect.objectContaining({ end: "jump", secs: 20 })]);
+
+    // Hidden, then the phone closes the page without another event.
+    const a: string[] = [];
+    const first = new StatsReporter((b) => a.push(b), true);
+    first.runStarted("touch", false);
+    first.progress(7, 30, "touch");
+    first.hidden();
+    expect(a.length).toBe(0);
+    const b: string[] = [];
+    new StatsReporter((x) => b.push(x), true); // next visit
+    expect(JSON.parse(b[0]!)).toMatchObject({ end: "quit", secs: 7, score: 30, ctl: "touch" });
+    expect(store.has(STORE_HIDDEN)).toBe(false);
+  } finally {
+    g.localStorage = had;
+  }
+});

@@ -111,7 +111,7 @@ The spec is `spec.md` (updated 2026-12-31 with the owner's complete brief, which
 - The old project `nod-runner` only forwards to usehead.pages.dev (a `_redirects` file deployed from a scratch folder, so no functions or database go with it). Keep it so shared links keep working.
 - Deploy: `bun run deploy` (builds, applies migrations to the real database, uploads). Live since 2027-01-01. After a deploy, run `bun run smoke-live` (browser check of the live site; blocks score sending). Never leave test scores on the real board: delete them with `bun run cf d1 execute nod-runner-scores --remote --command "DELETE ..."`.
 - Shared rules in `src/game/online.ts`: impossible-score check, nickname check (2-16 chars, rude-word filter incl. Hindi), UTC day/week keys, daily seed. The server stores only nickname, score, distance, week, day and time; the flood limit is in memory only (no IP addresses stored).
-- Game side in `src/game3d/online.ts`: leaderboard screen (this week / all time / today's challenge), nickname, auto-submit after each run (50+ points, not the tutorial), score card picture + "beat my score" link (`?beat=&by=&daily=`). Link preview picture `public/og.png` made by `scripts/make-og.ts`.
+- Game side in `src/game3d/online.ts`: leaderboard screen (this week / all time / today's challenge), nickname, auto-submit after each run (50+ points, not the tutorial), score card picture + "beat my score" link (`?beat=&by=&daily=`). Link preview picture `public/og.jpg` made by `scripts/make-og.ts`.
 
 ## Menus: keep it simple (owner, 2027-01-01: "be like Elon Musk, cut and remove stuff")
 
